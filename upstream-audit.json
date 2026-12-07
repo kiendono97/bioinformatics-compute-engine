@@ -1,0 +1,118 @@
+{
+  "checked_date": "2026-12-07",
+  "method": "GitHub API resolved full commit SHAs and read LICENSE or R DESCRIPTION at those SHAs. No upstream code copied. Audit snapshots are distinct from installed R package versions; runtime manifests are authoritative.",
+  "upstreams": [
+    {
+      "repository": "thelovelab/DESeq2",
+      "ref": "default branch snapshot",
+      "commit": "b91462fc3ef3c6d93b375532cf51c994aae3887b",
+      "license": "LGPL (>= 3)",
+      "evidence": "https://github.com/thelovelab/DESeq2/blob/b91462fc3ef3c6d93b375532cf51c994aae3887b/DESCRIPTION",
+      "role": "runtime R dependency; installed from Bioconductor 3.21, not this audit-head commit"
+    },
+    {
+      "repository": "bioc/limma",
+      "ref": "default branch snapshot",
+      "commit": "ca85d8d7a7580a0034c22088452e7e8595624808",
+      "license": "GPL (>=2)",
+      "evidence": "https://github.com/bioc/limma/blob/ca85d8d7a7580a0034c22088452e7e8595624808/DESCRIPTION",
+      "role": "runtime R dependency; installed from Bioconductor 3.21, not this audit-head commit"
+    },
+    {
+      "repository": "bioc/edgeR",
+      "ref": "default branch snapshot",
+      "commit": "8bcef4093e95b03a93f2c494d6ae94593226c1c2",
+      "license": "GPL (>=2)",
+      "evidence": "https://github.com/bioc/edgeR/blob/8bcef4093e95b03a93f2c494d6ae94593226c1c2/DESCRIPTION",
+      "role": "runtime R dependency; installed from Bioconductor 3.21, not this audit-head commit"
+    },
+    {
+      "repository": "alserglab/fgsea",
+      "ref": "default branch snapshot",
+      "commit": "6c18605014b18e3504ea3a56f29d7765befefb52",
+      "license": "MIT + file LICENCE",
+      "evidence": "https://github.com/alserglab/fgsea/blob/6c18605014b18e3504ea3a56f29d7765befefb52/DESCRIPTION",
+      "role": "runtime R dependency; installed from Bioconductor 3.21, not this audit-head commit"
+    },
+    {
+      "repository": "YuLab-SMU/ChIPseeker",
+      "ref": "default branch snapshot",
+      "commit": "d86797f07805bfeb312c71af495aa626e01f43f6",
+      "license": "Artistic-2.0",
+      "evidence": "https://github.com/YuLab-SMU/ChIPseeker/blob/d86797f07805bfeb312c71af495aa626e01f43f6/DESCRIPTION",
+      "role": "optional extension audit only; not installed/tested"
+    },
+    {
+      "repository": "bioc/GenomicRanges",
+      "ref": "default branch snapshot",
+      "commit": "d79b74faee341a63f5faa949b2d78ff9f254ac88",
+      "license": "Artistic-2.0",
+      "evidence": "https://github.com/bioc/GenomicRanges/blob/d79b74faee341a63f5faa949b2d78ff9f254ac88/DESCRIPTION",
+      "role": "runtime R dependency; installed from Bioconductor 3.21, not this audit-head commit"
+    },
+    {
+      "repository": "bioc/GEOquery",
+      "ref": "default branch snapshot",
+      "commit": "3b0ffe7bf5b30808f7d8080dc52fcdb61ddf48da",
+      "license": "MIT + file LICENSE",
+      "evidence": "https://github.com/bioc/GEOquery/blob/3b0ffe7bf5b30808f7d8080dc52fcdb61ddf48da/DESCRIPTION",
+      "role": "runtime R dependency; installed from Bioconductor 3.21, not this audit-head commit"
+    },
+    {
+      "repository": "actions/checkout",
+      "ref": "11d5960a326750d5838078e36cf38b85af677262",
+      "commit": "11d5960a326750d5838078e36cf38b85af677262",
+      "license": "MIT",
+      "evidence": "https://github.com/actions/checkout/blob/11d5960a326750d5838078e36cf38b85af677262/LICENSE",
+      "role": "workflow action pinned by SHA"
+    },
+    {
+      "repository": "actions/setup-python",
+      "ref": "a26af69be951a213d495a4c3e4e4022e16d87065",
+      "commit": "a26af69be951a213d495a4c3e4e4022e16d87065",
+      "license": "MIT",
+      "evidence": "https://github.com/actions/setup-python/blob/a26af69be951a213d495a4c3e4e4022e16d87065/LICENSE",
+      "role": "workflow action pinned by SHA"
+    },
+    {
+      "repository": "actions/upload-artifact",
+      "ref": "ea165f8d65b6e75b540449e92b4886f43607fa02",
+      "commit": "ea165f8d65b6e75b540449e92b4886f43607fa02",
+      "license": "MIT",
+      "evidence": "https://github.com/actions/upload-artifact/blob/ea165f8d65b6e75b540449e92b4886f43607fa02/LICENSE",
+      "role": "workflow action pinned by SHA"
+    },
+    {
+      "repository": "r-lib/actions",
+      "ref": "f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05",
+      "commit": "f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05",
+      "license": "CC0-1.0",
+      "evidence": "https://github.com/r-lib/actions/blob/f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05/LICENSE",
+      "role": "workflow action pinned by SHA"
+    },
+    {
+      "repository": "numpy/numpy",
+      "ref": "v1.26.4",
+      "commit": "9815c16f449e12915ef35a8255329ba26dacd5c0",
+      "license": "BSD-3-Clause",
+      "evidence": "https://github.com/numpy/numpy/blob/9815c16f449e12915ef35a8255329ba26dacd5c0/LICENSE.txt",
+      "role": "Python package pinned by release version"
+    },
+    {
+      "repository": "pandas-dev/pandas",
+      "ref": "v2.2.3",
+      "commit": "0691c5cf90477d3503834d983f69350f250a6ff7",
+      "license": "BSD-3-Clause",
+      "evidence": "https://github.com/pandas-dev/pandas/blob/0691c5cf90477d3503834d983f69350f250a6ff7/LICENSE",
+      "role": "Python package pinned by release version"
+    },
+    {
+      "repository": "scipy/scipy",
+      "ref": "v1.13.1",
+      "commit": "44e4ebaac992fde33f04638b99629d23973cb9b2",
+      "license": "BSD-3-Clause",
+      "evidence": "https://github.com/scipy/scipy/blob/44e4ebaac992fde33f04638b99629d23973cb9b2/LICENSE.txt",
+      "role": "Python package pinned by release version"
+    }
+  ]
+}

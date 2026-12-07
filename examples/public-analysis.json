@@ -1,0 +1,8 @@
+{
+  "module": "bulk",
+  "method": "deseq2",
+  "matrix": "public-inputs/counts.tsv",
+  "metadata": "public-inputs/samples.tsv",
+  "reference": "control",
+  "treatment": "treated"
+}

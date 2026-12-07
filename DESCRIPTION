@@ -1,0 +1,12 @@
+Package: bioinformaticsComputeEngine
+Title: Public Processed Omics Compute Scripts
+Version: 0.1.0
+Authors@R: person("Engine", "Contributors", role = c("aut", "cre"), email = "noreply@example.org")
+Description: Script-based workflows for public count matrices, expression matrices,
+    gene set enrichment and processed genomic peaks. Not an installable R package.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Depends: R (>= 4.5)
+Imports: DESeq2, edgeR, limma, fgsea, GenomicRanges, IRanges, S4Vectors,
+    BiocParallel, GEOquery, Biobase
+Suggests: ChIPseeker, GenomicFeatures
