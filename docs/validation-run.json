@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-07",
+  "repository": "kiendono97/bioinformatics-compute-engine",
+  "tested_commit": "04c3a5be076c65276199e4dfa77a814b7d45b21e",
+  "run_id": 47793680067,
+  "run_url": "https://github.com/kiendono97/bioinformatics-compute-engine/actions/runs/47793680067",
+  "status": "completed",
+  "conclusion": "success",
+  "started_at": "2026-12-07T09:48:17Z",
+  "finished_at": "2026-12-07T09:53:26Z",
+  "runner": "ubuntu-24.04 (Ubuntu 24.04.5 LTS)",
+  "R": "4.5.0",
+  "Bioconductor": "3.21",
+  "Python": "3.11.11",
+  "packages": {
+    "DESeq2": "1.48.2",
+    "edgeR": "4.6.3",
+    "limma": "3.64.3",
+    "fgsea": "1.34.2",
+    "GenomicRanges": "1.60.0",
+    "GEOquery": "2.76.0",
+    "numpy": "1.26.4",
+    "pandas": "2.2.3",
+    "scipy": "1.13.1"
+  },
+  "smoke": {
+    "R_modules": {
+      "deseq2": "PASS",
+      "edger": "PASS",
+      "voom": "PASS",
+      "microarray": "PASS",
+      "gsea": "PASS",
+      "peaks": "PASS",
+      "validation": "PASS"
+    },
+    "python_tests": 2,
+    "python_status": "PASS",
+    "resource_limited_compute": "PASS"
+  },
+  "artifact": {
+    "id": 16047418447,
+    "name": "public-omics-47793680067",
+    "size_in_bytes": 186183,
+    "digest": "sha256:ecd25c7b498349b2a71fdaed640b8dd941e4ac1c3906e7e48a623ee698c15485",
+    "expires_at": "2026-12-08T09:53:21Z"
+  },
+  "local": {
+    "R": "4.5.0",
+    "Python": "3.9",
+    "full_smoke": "PASS",
+    "python_tests": 2,
+    "cli_microarray": "PASS",
+    "dispatcher_rejection_checks": "PASS",
+    "published_source_match": "30 files byte-identical"
+  },
+  "limits": "Synthetic tests only; live GEO retrieval, raw-read/CEL preprocessing, ChIPseeker and real biological conclusions are not validated."
+}
