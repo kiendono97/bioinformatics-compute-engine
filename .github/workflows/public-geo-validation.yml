@@ -2,13 +2,14 @@ name: Public GEO series validation
 on:
   push:
     branches: [validation/public-geo-series]
-    paths: ['.github/workflows/public-geo-validation.yml']
+    paths: ['.github/workflows/public-geo-validation.yml', 'scripts/public_geo_validation.R', 'R/normalized_features.R', 'tests/test_normalized_features.R']
 permissions:
   contents: read
 concurrency:
   group: public-geo-validation
   cancel-in-progress: false
 env:
+  PUBLIC_GEO_DATASETS: 'GSE248486'
   OMP_NUM_THREADS: '2'
   OPENBLAS_NUM_THREADS: '2'
   MKL_NUM_THREADS: '2'
@@ -35,9 +36,11 @@ jobs:
         with:
           cache: false
           dependencies: '"hard"'
-          packages: deps::., any::BiocManager
+          packages: deps::., any::BiocManager, any::statmod
           install-pandoc: false
           install-quarto: false
+      - name: Verify normalized feature parsing
+        run: Rscript tests/test_normalized_features.R
       - name: Run public GEO genome-wide reanalysis
         run: |
           ulimit -v 10485760
@@ -50,6 +53,7 @@ jobs:
             cat results/status.tsv
             cat results/status.tsv >> "$GITHUB_STEP_SUMMARY"
             find results -name '*.tsv' ! -name status.tsv -exec gzip -f {} +
+            find results -type f ! -name SHA256SUMS.txt -exec sha256sum {} + > results/SHA256SUMS.txt
             find results -type f -print
             du -sh results
           fi

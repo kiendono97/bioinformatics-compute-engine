@@ -57,31 +57,8 @@ enrich <- function(z,out,symbol=NULL) {
   put(rr,file.path(out,"gsea.tsv"))
 }
 safe_enrich <- function(z,out,symbol=NULL) tryCatch(enrich(z,out,symbol),error=function(e) writeLines(conditionMessage(e),file.path(out,"gsea_error.txt")))
-run248 <- function(out) {
-  f <- fetch(paste0(base,"/series/GSE248nnn/GSE248486/suppl/GSE248486_Ye-ZNF750i-Normalized_counts.txt.gz"),tempfile(fileext=".gz"))
-  a <- tab(f); message("Columns: ",paste(names(a),collapse=" | ")); print(head(a,2))
-  cols <- grep("CTLi|ZNF750i|GSM79158",names(a),ignore.case=TRUE)
-  stopifnot(length(cols)==6,all(vapply(a[cols],is.numeric,logical(1))))
-  ctl <- grepl("CTLi|GSM7915839|GSM7915840|GSM7915841",names(a)[cols],ignore.case=TRUE)
-  kd <- grepl("ZNF750i|GSM7915842|GSM7915843|GSM7915844",names(a)[cols],ignore.case=TRUE)
-  stopifnot(sum(ctl)==3,sum(kd)==3,all(xor(ctl,kd)))
-  ids <- as.character(a[[1]])
-  stopifnot(!anyDuplicated(ids),all(nzchar(ids)))
-  x <- as.matrix(a[cols]); rownames(x)<-ids
-  stopifnot(all(is.finite(x)),min(x)>=0,max(x)>50)
-  print(quantile(x)); print(colSums(x))
-  g <- factor(ifelse(ctl,"control","KD"),levels=c("control","KD"))
-  put(data.frame(sample=colnames(x),condition=g),file.path(out,"metadata.tsv"))
-  # Author file labelled normalized counts; exploratory log2-normalized limma, not DESeq2.
-  x <- x[rowSums(x>=1)>=3,,drop=FALSE]
-  d <- model.matrix(~g)
-  writeLines("Author labelled normalized counts; log2(x+1) limma-trend, scale assumption; log2(x+0.5) sensitivity; both arms poly(I:C).",file.path(out,"method.txt"))
-  qc(log2(x+1),g,out)
-  z <- lim(log2(x+1),d,2,out,TRUE)
-  alt <- file.path(out,"pseudocount05");dir.create(alt)
-  lim(log2(x+.5),d,2,alt,TRUE)
-  safe_enrich(z,out)
-}
+source("R/normalized_features.R")
+run248 <- function(out) run_normalized_geo(out,fetch,base)
 run201 <- function(out) {
   td <- tempfile();dir.create(td)
   f <- fetch(paste0(base,"/series/GSE201nnn/GSE201094/suppl/GSE201094_RAW.tar"),file.path(td,"data.tar"))
@@ -147,7 +124,10 @@ run733 <- function(out) {
   writeLines("RPKM descriptive only: one sample per time point, no inferential FDR.",file.path(out,"method.txt"))
 }
 status<-list()
-for(acc in c("GSE248486","GSE201094","GSE136375","GSE73305")){
+allowed <- c("GSE248486","GSE201094","GSE136375","GSE73305")
+datasets <- strsplit(Sys.getenv("PUBLIC_GEO_DATASETS",paste(allowed,collapse=",")),",",fixed=TRUE)[[1]]
+stopifnot(length(datasets)>0,all(datasets %in% allowed),!anyDuplicated(datasets))
+for(acc in datasets){
   out<-file.path(root,acc);dir.create(out,showWarnings=FALSE)
   fun<-switch(acc,GSE248486=run248,GSE201094=run201,GSE136375=run136,GSE73305=run733)
   s<-tryCatch({fun(out);"completed"},error=function(e)paste("ERROR",conditionMessage(e)))
@@ -155,3 +135,5 @@ for(acc in c("GSE248486","GSE201094","GSE136375","GSE73305")){
   put(data.frame(dataset=names(status),status=unlist(status)),file.path(root,"status.tsv"))
 }
 writeLines(capture.output(sessionInfo()),file.path(root,"sessionInfo.txt"))
+
+if(any(unlist(status)!="completed")) stop("One or more public GEO datasets failed; inspect status.tsv")
