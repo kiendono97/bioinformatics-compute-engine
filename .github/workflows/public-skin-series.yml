@@ -1,0 +1,69 @@
+name: Public skin series analysis
+on:
+  push:
+    branches: [validation/public-skin-series]
+    paths: ['.github/workflows/public-skin-series.yml']
+permissions:
+  contents: read
+concurrency:
+  group: public-skin-series
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+  MAKEFLAGS: '-j2'
+jobs:
+  series:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        series: [GSE274560, GSE171170, GSE32685, GSE173706, GSE254707]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      SERIES: ${{ matrix.series }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
+        with:
+          r-version: '4.5.0'
+          use-public-rspm: true
+          Ncpus: 2
+      - name: Add public data analysis dependencies
+        run: |
+          mkdir -p ~/.R
+          echo 'CXX11STD = -std=gnu++14' >> ~/.R/Makevars
+          Rscript -e 'd<-read.dcf("DESCRIPTION"); d[1,"Imports"]<-paste(d[1,"Imports"],"org.Hs.eg.db, AnnotationDbi, msigdbr, hgu133plus2.db, data.table",sep=", "); write.dcf(d,"DESCRIPTION")'
+      - uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
+        with:
+          cache: false
+          dependencies: '"hard"'
+          packages: deps::., any::BiocManager, any::statmod
+          install-pandoc: false
+          install-quarto: false
+      - name: Run bounded genome-wide analysis
+        run: |
+          ulimit -v 10485760
+          timeout --signal=TERM --kill-after=30s 38m Rscript scripts/public_skin_series.R
+      - name: Summarize outputs
+        if: always()
+        run: |
+          if test -f results/status.tsv; then
+            cat results/status.tsv >> "$GITHUB_STEP_SUMMARY"
+            cat results/status.tsv
+            find results -name '*error.txt' -print -exec cat {} \;
+            find results -name '*.tsv' ! -name status.tsv -exec gzip -f {} +
+            find results -type f ! -name SHA256SUMS.txt -exec sha256sum {} + > results/SHA256SUMS.txt
+            du -sh results
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: public-skin-${{ matrix.series }}
+          path: results/
+          retention-days: 1
+          if-no-files-found: warn
