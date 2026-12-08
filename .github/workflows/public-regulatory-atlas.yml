@@ -8,7 +8,7 @@ permissions:
   contents: read
 concurrency:
   group: public-regulatory-atlas
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   processed:
     runs-on: ubuntu-24.04
@@ -40,7 +40,9 @@ jobs:
         with:
           python-version: '3.11.11'
       - name: Install bounded dependencies
-        run: python -m pip install --disable-pip-version-check --no-cache-dir pyBigWig==0.3.24 py2bit==0.3.3
+        run: python -m pip install --disable-pip-version-check --no-cache-dir numpy==2.2.6 pyBigWig==0.3.24 py2bit==0.3.3
+      - name: Verify imports
+        run: python -c 'import numpy, pyBigWig, py2bit; print(numpy.__version__, pyBigWig.__version__)'
       - name: Genome-wide reference processing
         env:
           MODE: ${{ matrix.mode }}
