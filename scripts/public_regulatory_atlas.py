@@ -69,7 +69,9 @@ def cage():
         if "promoters" not in " ".join(meta.get("!Sample_title",[])).lower():continue
         p=get(supplementary(meta,r"\.bed\.gz$")); n=validate_bed(p);copy(p)
         out.append({"sample":a,"title":meta.get("!Sample_title"),"rows":n})
-    if len(out)<2: raise ValueError("fewer than two CAGE promoter samples")
+    if not out: raise ValueError("no validated CAGE promoter sample")
+    for record in out:
+        record["interpretation"] = "single reference promoter map; no differentiation or disease contrast" if len(out)==1 else "reference promoter maps; validate biological comparability before inference"
     return out
 def rna():
     soft("GSE84661")
