@@ -1,10 +1,12 @@
 name: Public skin series analysis
 on:
+  workflow_dispatch:
   push:
     branches: [validation/public-skin-series]
     paths: ['.github/workflows/public-skin-series.yml']
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: public-skin-series
   cancel-in-progress: false
@@ -19,7 +21,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        series: [GSE274560, GSE171170, GSE32685, GSE173706, GSE254707]
+        series: [GSE274560, GSE171170, GSE173706, GSE254707, GSE316224, GSE316225]
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
@@ -37,7 +39,7 @@ jobs:
         run: |
           mkdir -p ~/.R
           echo 'CXX11STD = -std=gnu++14' >> ~/.R/Makevars
-          Rscript -e 'd<-read.dcf("DESCRIPTION"); d[1,"Imports"]<-paste(d[1,"Imports"],"org.Hs.eg.db, AnnotationDbi, msigdbr, hgu133plus2.db, data.table",sep=", "); write.dcf(d,"DESCRIPTION")'
+          Rscript -e 'd<-read.dcf("DESCRIPTION"); d[1,"Imports"]<-paste(d[1,"Imports"],"org.Hs.eg.db, AnnotationDbi, msigdbr, hgu133plus2.db, data.table, digest, R.utils",sep=", "); write.dcf(d,"DESCRIPTION")'
       - uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
         with:
           cache: false
@@ -45,6 +47,8 @@ jobs:
           packages: deps::., any::BiocManager, any::statmod
           install-pandoc: false
           install-quarto: false
+      - name: Test parser and design fixtures
+        run: Rscript tests/test_public_skin_repair.R
       - name: Run bounded genome-wide analysis
         run: |
           ulimit -v 10485760
@@ -52,12 +56,11 @@ jobs:
       - name: Summarize outputs
         if: always()
         run: |
+          python3 scripts/finalize_public_skin.py
           if test -f results/status.tsv; then
             cat results/status.tsv >> "$GITHUB_STEP_SUMMARY"
             cat results/status.tsv
             find results -name '*error.txt' -print -exec cat {} \;
-            find results -name '*.tsv' ! -name status.tsv -exec gzip -f {} +
-            find results -type f ! -name SHA256SUMS.txt -exec sha256sum {} + > results/SHA256SUMS.txt
             du -sh results
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -65,5 +68,23 @@ jobs:
         with:
           name: public-skin-${{ matrix.series }}
           path: results/
-          retention-days: 1
+          retention-days: 90
           if-no-files-found: warn
+
+  preserve-prior:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Download original successful GSE32685 outputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48002397842 --repo "${{ github.repository }}" --name public-skin-GSE32685 --dir preserved/results
+          cd preserved
+          sha256sum --check results/SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: preserved-GSE32685-run48002397842
+          path: preserved/
+          retention-days: 90
+          if-no-files-found: error

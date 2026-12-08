@@ -36,7 +36,7 @@ enrich <- function(z,out,symbol,meanexp=NULL){
   if(is.null(gsets)){
    h<-msigdbr::msigdbr(species="Homo sapiens",collection="H")
    re<-msigdbr::msigdbr(species="Homo sapiens",collection="C2",subcollection="CP:REACTOME")
-   gsets<<-c(split(h$gene_symbol,h$gs_name),split(re$gene_symbol,re$gs_name))
+   gsets<<-c(split(h$gene_symbol,h$gs_name),split(re$gene_symbol,re$gs_name),list(CUSTOM_ISR_TRANSCRIPTIONAL_PROXY=isr_signature))
    writeLines(unique(c(h$db_version,re$db_version)),file.path(root,"msigdb_version.txt"))
   }
   set.seed(42);r<-as.data.frame(fgsea::fgseaMultilevel(gsets,sort(setNames(a$stat,a$symbol),decreasing=TRUE),minSize=10,maxSize=500,eps=1e-8,BPPARAM=BiocParallel::SerialParam()))
@@ -75,6 +75,7 @@ countmatrix <- function(acc,file,gsm,group,out){
 fitcounts <- function(x,group,ref,out,block=NULL,contrasts=NULL){
  group<-factor(group); design<-if(is.null(block))model.matrix(~0+group) else model.matrix(~0+group+factor(block))
  colnames(design)[seq_len(nlevels(group))]<-levels(group)
+ colnames(design)<-make.names(colnames(design),unique=TRUE)
  stopifnot(qr(design)$rank==ncol(design),nrow(design)>ncol(design))
  y<-edgeR::DGEList(x);keep<-edgeR::filterByExpr(y,design=design)
  stopifnot(sum(keep)>100);y<-edgeR::calcNormFactors(y[keep,,keep.lib.sizes=FALSE])
@@ -239,10 +240,14 @@ run254 <- function(out){
  md$sample<-paste0("library",seq_len(nrow(md)))
  sc_fit(parts,md,out)
 }
-tasks<-list(GSE274560=run274,GSE171170=run171,GSE32685=run326,GSE173706=run173,GSE254707=run254)
-sel<-Sys.getenv("SERIES"); stopifnot(sel%in%names(tasks))
-out<-file.path(root,sel);dir.create(out,showWarnings=FALSE)
-status<-tryCatch({tasks[[sel]](out);"completed (inspect contrast-level errors)"},error=function(e)paste("ERROR",conditionMessage(e)))
-put(data.frame(dataset=sel,status),file.path(root,"status.tsv"));message(sel,": ",status)
-writeLines(capture.output(sessionInfo()),file.path(root,"sessionInfo.txt"))
-if(startsWith(status,"ERROR"))quit(status=1)
+source("R/public_skin_repair.R")
+tasks<-list(GSE274560=run274,GSE171170=run171,GSE32685=run326,GSE173706=run173,GSE254707=run254,
+ GSE316224=function(out)run_mouse(out,"GSE316224"),GSE316225=function(out)run_mouse(out,"GSE316225"))
+if(Sys.getenv("SKIN_FUNCTIONS_ONLY")!="1") {
+ sel<-Sys.getenv("SERIES");stopifnot(sel%in%names(tasks))
+ out<-file.path(root,sel);dir.create(out,showWarnings=FALSE)
+ status<-tryCatch({value<-tasks[[sel]](out);if(is.character(value)&&length(value)==1&&startsWith(value,"missing:"))value else "completed"},error=function(e)paste("failed:",conditionMessage(e)))
+ put(data.frame(dataset=sel,status),file.path(root,"status.tsv"));message(sel,": ",status)
+ writeLines(capture.output(sessionInfo()),file.path(root,"sessionInfo.txt"))
+ if(startsWith(status,"failed:"))quit(status=1)
+}

@@ -1,0 +1,68 @@
+{
+  "scope": "run 48002397842 four failed datasets and two mouse audits",
+  "old_run_head": "2aa9beae1a3ac949a8255afbf2db67633070f19b",
+  "validation": {
+    "GSE274560": "16/16 complete sample bijection; real TMM/voom model and CI/FDR export passed",
+    "GSE171170": "18/18 complete sample bijection; quoted combined IDs mapped; all seven real model contrasts passed; culture-well replication only",
+    "GSE173706": {
+      "libraries_parsed": 33,
+      "source_cells": 96088,
+      "mapped_gene_axis": 23730,
+      "note": "every library parsed and annotated before dispatch; schema table retained"
+    },
+    "GSE254707": {
+      "explicit_author_metadata_cells": 4988,
+      "donors": 8,
+      "singlet_labels": 4781,
+      "doublet_labels": 207,
+      "matrix_rows": 33218,
+      "status": "exact author filename/cell.id/count join and full selected numeric parser/QC passed; all-NA nonauthor columns excluded without imputation"
+    },
+    "design": "synthetic paired pseudobulk nine contrasts plus two explicit donor DID models passed; no cells as replicates",
+    "GSE316224_GSE316225": "Mus musculus; native normalized values; independent animal crosswalk unresolved; inference gated, descriptive only",
+    "manifest": "missing/failed/tested outcomes and SHA256 verification passed"
+  },
+  "inputs": [
+    {
+      "file": "GSE274560_merged_gene_counts.txt.gz",
+      "bytes": 1415849,
+      "sha256": "00cf2e307981632fd1be81de2b515a7b46c624f93db288e1659d02608e886a83"
+    },
+    {
+      "file": "GSE171170_All_Counts.tsv.gz",
+      "bytes": 1067728,
+      "sha256": "bfcb826206c3f16f21916908a5fe97d6df2856f3ce5d9a533907dfcb383ddcf8"
+    },
+    {
+      "file": "GSE173706_RAW.tar",
+      "bytes": 264120320,
+      "sha256": "2d7d02681cadbdc2e15e38876e6c2569dd5c9779debbea397020520dece339f1"
+    },
+    {
+      "file": "GSE254707_series_matrix.txt.gz",
+      "bytes": 411065,
+      "sha256": "9e2700982aacb09622c88bbf671cceae0d4d9d05bec531a544a7ac869b066ede"
+    },
+    {
+      "file": "GSE254707_geo_sub_scRNAseq_FACS_data.tsv.gz",
+      "bytes": 362256,
+      "sha256": "778c4f8669956b73870b61e0681f664606c02767cb493ad757ad70747cbd425a"
+    },
+    {
+      "file": "GSE254707_geo_sub_scRNAseq_HLA_counts_final.tsv.gz",
+      "bytes": 41216818,
+      "sha256": "176e3fb0f3e5305ff9093dec3ca24c9dfe53d043f9d3b7f846c99556f17e7eaa"
+    },
+    {
+      "file": "GSE316224_Partek_Uyanga-rosaRNAseq-day36_Normalization_Normalized_counts.txt.gz",
+      "bytes": 1271412,
+      "sha256": "e1310716888793a62d9b576a55a28b24233e8767cfbf48bdeff8b2fa0c467588"
+    },
+    {
+      "file": "GSE316225_Partek_uyanga-day50sorting_bulkRnaseq-6_samples_Normalization_Normalized_counts-2.txt.gz",
+      "bytes": 1135619,
+      "sha256": "0f1ae343019250089ded56e7daf17ca5d6aced00e8d682ecc2f82c0383264a08"
+    }
+  ],
+  "preserved_GSE32685_archive_sha256": "2c843f8b8d2d30b6fffa4f9ed312c65e6749d53294d878e3dd1a0a1e574600f9"
+}
