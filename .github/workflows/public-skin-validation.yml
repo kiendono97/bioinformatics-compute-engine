@@ -1,0 +1,65 @@
+name: Public skin expression validation
+on:
+  push:
+    branches: [validation/public-skin-series]
+    paths: ['.github/workflows/public-skin-validation.yml', 'scripts/public_skin_validation.R']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: public-skin-validation
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+  MAKEFLAGS: '-j2'
+jobs:
+  public-skin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
+        with:
+          r-version: '4.5.0'
+          use-public-rspm: true
+          Ncpus: 2
+      - name: Extend temporary analysis dependencies
+        run: |
+          mkdir -p ~/.R
+          echo 'CXX11STD = -std=gnu++14' >> ~/.R/Makevars
+          Rscript -e 'd<-read.dcf("DESCRIPTION"); d[1,"Imports"]<-paste(d[1,"Imports"],"org.Hs.eg.db, AnnotationDbi, msigdbr, hgu133plus2.db, data.table",sep=", "); write.dcf(d,"DESCRIPTION")'
+      - uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
+        with:
+          cache: false
+          dependencies: '"hard"'
+          packages: deps::., any::BiocManager, any::statmod
+          install-pandoc: false
+          install-quarto: false
+      - name: Run public genome-wide analyses
+        run: |
+          mkdir -p results
+          ulimit -v 12582912
+          timeout --signal=TERM --kill-after=30s 48m Rscript scripts/public_skin_validation.R
+      - name: Summarize dataset status
+        if: always()
+        run: |
+          if test -f results/status.tsv; then
+            cat results/status.tsv
+            cat results/status.tsv >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if test -d results; then
+            find results -name '*.tsv' ! -name status.tsv -exec gzip -f {} +
+            find results -type f ! -name SHA256SUMS.txt -exec sha256sum {} + > results/SHA256SUMS.txt
+            du -sh results
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: public-skin-validation
+          path: results/
+          retention-days: 1
+          if-no-files-found: warn
