@@ -1,0 +1,98 @@
+name: Public processed peak reference
+on:
+  push:
+    branches: [validation/public-peak-reference]
+    paths: [.github/workflows/public-peak-reference.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download and validate public reference files
+        shell: bash
+        run: |
+          mkdir -p results
+          python3 - <<'PY'
+          import csv, gzip, hashlib, io, pathlib, subprocess, tarfile, json
+          root=pathlib.Path("results")
+          base="https://ftp.ncbi.nlm.nih.gov/geo/"
+          sources=[
+            ("GSE57702_archive",base+"series/GSE57nnn/GSE57702/suppl/GSE57702_RAW.tar"),
+            ("ECC1_SRF_rep1",base+"samples/GSM1010nnn/GSM1010762/suppl/GSM1010762_hg19_wgEncodeHaibTfbsEcc1SrfV0422111PkRep1.broadPeak.gz"),
+            ("ECC1_SRF_rep2",base+"samples/GSM1010nnn/GSM1010762/suppl/GSM1010762_hg19_wgEncodeHaibTfbsEcc1SrfV0422111PkRep2.broadPeak.gz"),
+            ("HCASMC_SRF",base+"series/GSE124nnn/GSE124011/suppl/GSE124011_SRF_137_peaks.bed.gz"),
+            ("hg19_refGene","https://hgdownload.soe.ucsc.edu/goldenPath/hg19/database/refGene.txt.gz")]
+          status=[]
+          def get(name,url):
+              path=root/(name+".download")
+              subprocess.run(["curl","-fLsS","--retry","2","--connect-timeout","15","--max-time","100","--max-filesize","30000000",url,"-o",str(path)],check=True)
+              data=path.read_bytes()
+              path.unlink()
+              status.append(dict(source=name,url=url,sha256=hashlib.sha256(data).hexdigest(),bytes=len(data),status="downloaded"))
+              return data
+          def peaks(name,data):
+              rows=[]
+              for line in data.decode("utf-8").splitlines():
+                  if not line.strip() or line.startswith(("#","track","browser")): continue
+                  x=line.split()
+                  if len(x)<3 or not x[0].startswith("chr"):
+                      raise ValueError("unexpected BED row: "+line[:100])
+                  a,b=int(x[1]),int(x[2])
+                  if a<0 or b<=a: raise ValueError("invalid BED interval")
+                  rows.append((x[0],a,b))
+              if not rows: raise ValueError("empty peaks")
+              (root/(name+".bed")).write_text("".join("\t".join(map(str,r))+"\n" for r in rows))
+              status.append(dict(source=name,genome="hg19",n_peaks=len(rows),status="validated"))
+          for name,url in sources:
+              try:
+                  data=get(name,url)
+                  if name=="GSE57702_archive":
+                      found=set()
+                      with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+                          for member in tar:
+                              if not member.isfile(): continue
+                              nm=pathlib.PurePosixPath(member.name).name
+                              if not nm.endswith(".gz"): continue
+                              sample=nm.split("_")[0]
+                              if sample not in {"GSM1387027","GSM1387028","GSM1387029","GSM1387030"}: continue
+                              try:
+                                  raw=tar.extractfile(member).read()
+                                  (root/nm).write_bytes(raw)
+                                  peaks(sample,gzip.decompress(raw))
+                                  found.add(sample)
+                              except Exception as e: status.append(dict(source=sample,status="error",error=str(e)))
+                      if len(found)!=4: raise ValueError("missing or invalid series samples: "+str(found))
+                  elif name=="hg19_refGene":
+                      (root/"hg19_refGene.txt.gz").write_bytes(data)
+                      rows=[]
+                      for l in gzip.decompress(data).decode().splitlines():
+                          x=l.split("\t")
+                          if len(x)<13 or x[3] not in ["+","-"]: raise ValueError("invalid refGene row")
+                          tss=int(x[4]) if x[3]=="+" else int(x[5])-1
+                          rows.append((x[12],x[1],x[2],x[3],tss))
+                      with (root/"transcript_tss.tsv").open("w") as f:
+                          w=csv.writer(f,delimiter="\t",lineterminator="\n")
+                          w.writerow(["gene","transcript","chrom","strand","tss0"]); w.writerows(rows)
+                      status.append(dict(source=name,genome="hg19",n_transcripts=len(rows),status="validated"))
+                  else:
+                      (root/(name+".bed.gz")).write_bytes(data)
+                      peaks(name,gzip.decompress(data))
+              except Exception as e: status.append(dict(source=name,status="error",error=str(e)))
+          (root/"status.json").write_text(json.dumps(status,indent=2))
+          print(json.dumps(status,indent=2))
+          with (root/"SHA256SUMS").open("w") as f:
+              for p in sorted(root.iterdir()):
+                  if p.is_file() and p.name!="SHA256SUMS": f.write(hashlib.sha256(p.read_bytes()).hexdigest()+"  "+p.name+"\n")
+          if any(x["status"]=="error" for x in status): raise SystemExit(1)
+          PY
+      - name: Upload reference files
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-peak-reference
+          path: results/
+          retention-days: 1
+          if-no-files-found: error
