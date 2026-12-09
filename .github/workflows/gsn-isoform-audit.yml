@@ -1,0 +1,20 @@
+name: GSN isoform evidence audit
+on:
+  push:
+    branches: [analysis/znf750-klf4-gsn-20261210]
+    paths: ['analysis/gsn_isoform/**', '.github/workflows/gsn-isoform-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -u analysis/gsn_isoform/audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gsn-isoform-evidence
+          path: results/gsn_isoform/
