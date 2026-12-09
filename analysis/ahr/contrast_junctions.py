@@ -17,9 +17,11 @@ def write(file,rows):
         w.writeheader()
         w.writerows(rows)
 
+expected = {r['run']:int(r['spots']) for r in csv.DictReader((base/'expected_spots.tsv').open(),delimiter='\t')}
 for m in csv.DictReader((base/'fastq.tsv').open(), delimiter='\t'):
     run=m['run_accession']
     rec=json.loads((seqdir/(run+'.json')).read_text())
+    assert rec['fragments']==expected[run], run
     cl=rec['classes']
     assert rec['run']==run and rec['sample']==m['sample_alias']
     if run.startswith('ERR'):

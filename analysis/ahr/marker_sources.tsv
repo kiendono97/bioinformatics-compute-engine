@@ -1,0 +1,4 @@
+file	sha256	checksum_input	url
+ref	67090326b606658bdabdfe5f8dcb97b7943ac802c7945399522be7174ec021ca	bytes	https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/ncbiRefSeqCurated.txt.gz
+ucscgen	3dda5f756942e67138fea8115c70efa01a2b2b5451bcffc92052cc91f649ecce	bytes	https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/wgEncodeGencodeCompV47.txt.gz
+gsnseq	b5d85c1ba4b7dc854a1c8df8dc54637539e1c6ede81911399b7a799bef11db83	uppercase_dna	https://api.genome.ucsc.edu/getData/sequence?genome=hg38;chrom=chr9;start=121190000;end=121340000

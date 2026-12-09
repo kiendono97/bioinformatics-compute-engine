@@ -1,0 +1,25 @@
+name: AHR GSN cross-study isoform summary
+on:
+  push:
+    branches: [analysis/ahr-tapinarof-cgsn-20261210]
+    paths: ['.github/workflows/ahr-summary.yml','analysis/ahr/contrast_junctions.py','analysis/ahr/make_figure.py','results/ahr/read_counts/*.json']
+permissions:
+  contents: read
+jobs:
+  summary:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python analysis/ahr/contrast_junctions.py results/ahr/read_counts
+      - run: python -m pip install matplotlib==3.10.8 && python analysis/ahr/make_figure.py
+      - run: cat results/ahr/{fastq_samples,acne_junction_contrasts,skin_ratio_contrasts}.tsv
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ahr-summary
+          path: |
+            results/ahr/fastq_samples.tsv
+            results/ahr/acne_junction_contrasts.tsv
+            results/ahr/skin_ratio_contrasts.tsv
+            results/ahr/isoform_evidence.svg
