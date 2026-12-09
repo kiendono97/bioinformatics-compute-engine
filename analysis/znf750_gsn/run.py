@@ -102,6 +102,16 @@ def main_chip():
                               "partner_end0":b[2],"interval_gap_bp":gap,"nearest_tss0":nearest["tss0"],
                               "znf_distance_tss_bp":distance(a,nearest),"near_tss_20kb":abs(distance(a,nearest))<=20000})
     writer("znf750_partner_pairs.csv",pairs)
+    # Print unique locus-level observations so GitHub job logs remain independently auditable.
+    near=[]; seen=set()
+    for d in details:
+        if not d["within20kb"]:continue
+        key=(d["tf"],d["start0"],d["end0"],d["tss0"])
+        if key in seen:continue
+        seen.add(key)
+        near.append({k:d[k] for k in ("tf","start0","end0","tss0","distance_directional_bp","transcript","promoter_minus2000_plus500")})
+    print("=== UNIQUE PEAK–TSS PAIRS within20kb ===",json.dumps(sorted(near,key=lambda x:(x["tf"],x["start0"],x["tss0"])),indent=2),flush=True)
+    print("=== CLOSE ZNF750 PARTNER PAIRS near TSS20kb ===",json.dumps([p for p in pairs if p["near_tss_20kb"]],indent=2),flush=True)
     output={"study":"GSE57702","build":"hg19","gene":"GSN","n_refgene_transcripts":len(trans),
             "transcript_tss":[x["tss0"] for x in trans],
             "peak_summary":rows,
