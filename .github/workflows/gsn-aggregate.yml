@@ -1,0 +1,76 @@
+name: GSN isoform protein mapping and aggregation
+on:
+  push:
+    branches: [analysis/znf750-klf4-gsn-20261210]
+    paths: ['.github/workflows/gsn-aggregate.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  aggregate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48391287350
+          pattern: salmon-*
+          path: samples
+      - name: Fetch annotation
+        run: |
+          curl -fL --retry 5 https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_47/gencode.v47.pc_translations.fa.gz -o proteins.gz
+          curl -fL --retry 5 https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_47/gencode.v47.transcripts.fa.gz -o transcripts.gz
+          for id in NP_937895.1 NP_000168.1; do
+            curl -fL --retry 5 "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id=$id&rettype=fasta&retmode=text" -o "$id.fa"
+          done
+      - name: Classify and quantify
+        run: |
+          python - <<'PY'
+          import gzip,csv,glob,statistics,os
+          def fasta(f):
+              h=None;s=[]
+              for l in f:
+                  l=l.strip()
+                  if l.startswith('>'):
+                      if h: yield h,''.join(s).rstrip('*')
+                      h=l[1:];s=[]
+                  else:s.append(l)
+              if h:yield h,''.join(s).rstrip('*')
+          refs={k:next(fasta(open(p)))[1] for k,p in [('cGSN','NP_937895.1.fa'),('pGSN','NP_000168.1.fa')]}
+          assert all(len(x)>600 for x in refs.values()) and len(set(refs.values()))==2
+          genes={}
+          for h,s in fasta(gzip.open('transcripts.gz','rt')):
+              a=h.split('|');genes[a[0]]=a[5]
+          gsn={t for t,g in genes.items() if g=='GSN'}
+          assert gsn
+          cls={t:'unclassified' for t in gsn}
+          for h,s in fasta(gzip.open('proteins.gz','rt')):
+              a=h.split('|');t=next((x for x in a if x.startswith('ENST')),None)
+              if t in gsn:
+                  cls[t]=next((k for k,v in refs.items() if s==v),'unclassified')
+          assert 'cGSN' in cls.values() and 'pGSN' in cls.values(),cls
+          os.makedirs('out',exist_ok=True)
+          with open('out/classification.tsv','w') as f:
+              for t,k in sorted(cls.items()): print(t,k,sep='\t',file=f)
+          print(cls)
+          rows=[]
+          for p in glob.glob('samples/**/quant.sf',recursive=True):
+              run=next(x[7:] for x in p.split('/') if x.startswith('salmon-'))
+              sums=dict.fromkeys(['cGSN','pGSN','unclassified','ZNF750','KLF4','SRF','MRTFA','MRTFB','TP63','GRHL3','AHR','KDM1A','ATF4'],0.)
+              for r in csv.DictReader(open(p),delimiter='\t'):
+                  t=r['Name'];k=cls.get(t,genes.get(t))
+                  if k in sums:sums[k]+=float(r['TPM'])
+              rows.append(dict(run=run,**sums))
+          assert rows
+          with open('out/tpm.csv','w') as f:
+              w=csv.DictWriter(f,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)
+          for r in rows:print(r)
+          for k in ['cGSN','pGSN','unclassified']:
+              a=[r[k] for r in rows if r['run'] in ['SRR26923742','SRR26923741','SRR26923740']]
+              b=[r[k] for r in rows if r['run'] in ['SRR26923739','SRR26923738','SRR26923737']]
+              if len(a)==len(b)==3:print(k,statistics.mean(a),statistics.mean(b),statistics.mean(b)/statistics.mean(a) if statistics.mean(a)>0 else None)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gsn-isoform-aggregate
+          path: out/
