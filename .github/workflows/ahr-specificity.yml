@@ -1,0 +1,40 @@
+name: AHR human junction specificity and mouse probe mapping
+on:
+  push:
+    branches: [analysis/ahr-tapinarof-cgsn-20261210]
+    paths: ['.github/workflows/ahr-specificity.yml','analysis/ahr/audit_*.py']
+permissions:
+  contents: read
+jobs:
+  specificity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir -p raw results/ahr
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends r-base-core
+          python -m pip install 'pyahocorasick==2.2.0'
+      - name: Map individual mouse probes
+        run: |
+          curl -fsSL --retry 4 https://bioconductor.org/packages/3.22/data/annotation/src/contrib/mouse4302probe_2.18.0.tar.gz -o raw/probes.tgz
+          tar -xzf raw/probes.tgz mouse4302probe/data/mouse4302probe.rda
+          Rscript -e 'load("mouse4302probe/data/mouse4302probe.rda"); p <- as.data.frame(mouse4302probe); keep <- c("1415812_at","1436991_x_at","1437171_x_at","1456312_x_at","1456568_at","1456569_x_at"); p <- p[p$Probe.Set.Name %in% keep,c("Probe.Set.Name","sequence")]; stopifnot(setequal(p$Probe.Set.Name,keep)); write.table(p,"raw/Gsn_probes.tsv",sep="\t",row.names=FALSE,quote=FALSE)'
+          curl -fsSL --retry 4 https://hgdownload.soe.ucsc.edu/goldenPath/mm39/database/ncbiRefSeqCurated.txt.gz -o raw/mouse_ref
+          curl -fsSL --retry 4 'https://api.genome.ucsc.edu/getData/sequence?genome=mm39;chrom=chr2;start=35146000;end=35199000' -o raw/mouse_seq
+          python analysis/ahr/audit_probes.py
+      - name: Check exact marker matches genome-wide
+        run: |
+          root=https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_47
+          curl -fsSL --retry 4 "$root/GRCh38.primary_assembly.genome.fa.gz" -o raw/genome.fa.gz
+          curl -fsSL --retry 4 "$root/gencode.v47.transcripts.fa.gz" -o raw/tx.fa.gz
+          python analysis/ahr/audit_human.py
+          sha256sum raw/{genome.fa.gz,tx.fa.gz,mouse_ref,probes.tgz} > results/ahr/specificity_sha256.txt
+          cat results/ahr/human_specificity.tsv
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: specificity
+          path: results/ahr/
