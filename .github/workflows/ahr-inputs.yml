@@ -1,0 +1,36 @@
+name: Archive public GEO input matrices
+on:
+  push:
+    branches: [analysis/ahr-tapinarof-cgsn-20261210]
+    paths: ['.github/workflows/ahr-inputs.yml']
+permissions:
+  contents: write
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: analysis/ahr-tapinarof-cgsn-20261210
+      - name: Save original GEO matrices after SHA-256 verification
+        run: |
+          python - <<'PY'
+          import csv, hashlib, subprocess
+          from pathlib import Path
+          root=Path("public-inputs/ahr")
+          root.mkdir(parents=True,exist_ok=True)
+          desired={"acne","skin","skinmeta","mouse"}
+          for r in csv.DictReader(open("analysis/ahr/downloads.tsv"),delimiter="\t"):
+              if r["name"] in desired:
+                  url=r["url"]
+                  f=root/url.split("/")[-1]
+                  subprocess.run(["curl","-fsSL","--retry","4","--retry-all-errors",url,"-o",str(f)],check=True)
+                  assert hashlib.sha256(f.read_bytes()).hexdigest()==r["sha256"]
+          assert len(list(root.glob("*.gz")))==4
+          PY
+          git add -f public-inputs/ahr/*.gz
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Archive four checksummed GEO matrices and sample metadata"
+            git push origin HEAD:refs/heads/analysis/ahr-tapinarof-cgsn-20261210
+          fi
