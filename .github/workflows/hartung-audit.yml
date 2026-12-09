@@ -1,0 +1,31 @@
+name: Hartung supplements and independent GEO gelsolin analysis
+on:
+  push:
+    branches: [analysis/ahr-tapinarof-cgsn-20261210]
+    paths: ['.github/workflows/hartung-audit.yml', 'analysis/hartung/**']
+permissions:
+  contents: read
+jobs:
+  reanalysis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install analysis packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3-openpyxl r-bioc-edger r-cran-statmod
+      - name: Download and verify both supplements and comparator counts
+        run: /usr/bin/python3 analysis/hartung/audit.py
+      - name: Refit independent GEO counts and recompute isoform contrasts from prior fragment counts
+        run: |
+          Rscript analysis/hartung/comparator.R
+          python3 analysis/ahr/contrast_junctions.py results/ahr/read_counts
+          cp results/ahr/acne_junction_contrasts.tsv results/ahr/fastq_samples.tsv hartung-audit/
+          cat hartung-audit/{hartung-targets.tsv,GSE315350-gene.tsv,acne_junction_contrasts.tsv}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hartung-supplements-and-geo-comparator
+          path: hartung-audit/
