@@ -1,0 +1,7 @@
+sample	biosample	experiment	run	deposited_layout	submitted_file	ena_reads	mean_nt	donor	treatment	public_sample_record
+F371	SAMEA122978834	ERX16892684	ERR17501189	SINGLE	F371_S3_L001_R1_001.fastq.gz	23189710	101.0	unverified	unverified	https://www.ebi.ac.uk/ena/browser/view/SAMEA122978834
+F375	SAMEA122978835	ERX16892685	ERR17501190	SINGLE	F375_S4_L001_R1_001.fastq.gz	26394990	101.0	unverified	unverified	https://www.ebi.ac.uk/ena/browser/view/SAMEA122978835
+F388	SAMEA122978836	ERX16892686	ERR17501191	SINGLE	F388_S9_L001_R1_001.fastq.gz	27407747	101.0	unverified	unverified	https://www.ebi.ac.uk/ena/browser/view/SAMEA122978836
+F392	SAMEA122978837	ERX16892687	ERR17501192	SINGLE	F392_S10_L001_R1_001.fastq.gz	24398720	101.0	unverified	unverified	https://www.ebi.ac.uk/ena/browser/view/SAMEA122978837
+F405	SAMEA122978838	ERX16892688	ERR17501193	SINGLE	F405_S15_L001_R1_001.fastq.gz	22006545	101.0	unverified	unverified	https://www.ebi.ac.uk/ena/browser/view/SAMEA122978838
+F409	SAMEA122978839	ERX16892689	ERR17501194	SINGLE	F409_S16_L001_R1_001.fastq.gz	28987973	101.0	unverified	unverified	https://www.ebi.ac.uk/ena/browser/view/SAMEA122978839

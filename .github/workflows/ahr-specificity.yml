@@ -28,8 +28,8 @@ jobs:
       - name: Check exact marker matches genome-wide
         run: |
           root=https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_47
-          curl -fsSL --retry 4 "$root/GRCh38.primary_assembly.genome.fa.gz" -o raw/genome.fa.gz
-          curl -fsSL --retry 4 "$root/gencode.v47.transcripts.fa.gz" -o raw/tx.fa.gz
+          python analysis/ahr/download_ranges.py "$root/GRCh38.primary_assembly.genome.fa.gz" raw/genome.fa.gz
+          python analysis/ahr/download_ranges.py "$root/gencode.v47.transcripts.fa.gz" raw/tx.fa.gz
           python analysis/ahr/audit_human.py
           sha256sum raw/{genome.fa.gz,tx.fa.gz,mouse_ref,probes.tgz} > results/ahr/specificity_sha256.txt
           cat results/ahr/human_specificity.tsv
