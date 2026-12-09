@@ -19,7 +19,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python -m pip install 'dnaio==1.2.3' 'pyahocorasick==2.2.0'
-      - run: python analysis/ahr/fastq.py "${{ matrix.run }}"
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends sra-toolkit
+      - run: python analysis/ahr/fastq.py "${{ matrix.run }}" sra
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: reads-${{ matrix.run }}

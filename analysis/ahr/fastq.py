@@ -21,12 +21,28 @@ for r in markers:
         automaton.add_word(s,(r['class'],r['donor']+'-'+r['acceptor']))
 automaton.make_automaton()
 files = []
-for i,(url,checksum) in enumerate(zip(meta['fastq_ftp'].split(';'),meta['fastq_md5'].split(';'),strict=True)):
-    f = Path(f'{run}.{i}.fastq.gz')
-    subprocess.run(['curl','-fsSL','--retry','5','--retry-all-errors','--connect-timeout','25','--max-time','900','https://'+url,'-o',str(f)],check=True)
-    with f.open('rb') as stream:
-        assert hashlib.file_digest(stream,'md5').hexdigest()==checksum
-    files.append(f)
+source = sys.argv[2] if len(sys.argv)>2 else 'ena'
+if source == 'sra':
+    archive = next(r for r in csv.DictReader((base/'sra_archives.tsv').open(), delimiter='\t') if r['run']==run)
+    folder = Path(run)
+    folder.mkdir(exist_ok=True)
+    path = folder/(run+'.sra')
+    from download_ranges import download
+    download(archive['url'], path)
+    with path.open('rb') as stream:
+        assert path.stat().st_size==int(archive['size']) and hashlib.file_digest(stream,'md5').hexdigest()==archive['md5']
+    subprocess.run(['fastq-dump','--split-files','--skip-technical','--outdir','.',str(path)],check=True)
+    files = sorted(Path('.').glob(run+'*.fastq'))
+elif source == 'ena':
+    for i,(url,checksum) in enumerate(zip(meta['fastq_ftp'].split(';'),meta['fastq_md5'].split(';'),strict=True)):
+        f = Path(f'{run}.{i}.fastq.gz')
+        from download_ranges import download
+        download('https://'+url,f)
+        with f.open('rb') as stream:
+            assert hashlib.file_digest(stream,'md5').hexdigest()==checksum
+        files.append(f)
+else:
+    raise ValueError(source)
 assert len(files)==(2 if meta['library_layout']=='PAIRED' else 1)
 totals=Counter({r['class']:0 for r in markers})
 sites=Counter({r['donor']+'-'+r['acceptor']:0 for r in markers})
@@ -41,6 +57,6 @@ with dnaio.open(*files) as reads:
         for _,j in hits:
             sites[j]+=1
 assert n>0
-result=dict(run=run,sample=meta['sample_alias'],layout=meta['library_layout'],fragments=n,classes=totals,sites=sites)
+result=dict(source=source,run=run,sample=meta['sample_alias'],layout=meta['library_layout'],fragments=n,classes=totals,sites=sites)
 print('RESULT',json.dumps(result))
 Path(run+'.json').write_text(json.dumps(result,indent=2))
