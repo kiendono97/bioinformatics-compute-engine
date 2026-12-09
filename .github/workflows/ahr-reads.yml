@@ -1,0 +1,26 @@
+name: AHR GSN isoform junction reads
+on:
+  push:
+    branches: [analysis/ahr-tapinarof-cgsn-20261210]
+    paths: ['.github/workflows/ahr-reads.yml','analysis/ahr/fastq.py','analysis/ahr/fastq.tsv','analysis/ahr/markers.tsv']
+permissions:
+  contents: read
+jobs:
+  count:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        run: [ERR17501189, ERR17501190, ERR17501191, ERR17501192, ERR17501193, ERR17501194, SRR36648111, SRR36648112, SRR36648116, SRR36648126, SRR36648127, SRR36648128]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python -m pip install 'dnaio==1.2.3' 'pyahocorasick==2.2.0'
+      - run: python analysis/ahr/fastq.py "${{ matrix.run }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: reads-${{ matrix.run }}
+          path: '${{ matrix.run }}.json'
