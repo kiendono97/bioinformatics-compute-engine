@@ -1,0 +1,7 @@
+tissue	treatment	donors	log2_change_c_over_p	p_exact	q_BH
+Healthy	Agonist	5	0.1192812327024085	0.75	0.875
+Healthy	Antagonist	5	0.041973392100631356	0.875	0.875
+Lesion	Agonist	8	-0.2210634394754346	0.5	0.875
+Lesion	Antagonist	8	-0.5884786964641839	0.0546875	0.328125
+Nonlesion	Agonist	8	-0.08378363290124942	0.8125	0.875
+Nonlesion	Antagonist	8	-0.5190315312718191	0.265625	0.796875
