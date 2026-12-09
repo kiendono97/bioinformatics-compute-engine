@@ -1,0 +1,53 @@
+name: GSN Salmon full RNA quantification
+on:
+  push:
+    branches: [analysis/znf750-klf4-gsn-20261210]
+    paths: ['.github/workflows/gsn-salmon.yml']
+permissions:
+  contents: read
+jobs:
+  quant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        run: [SRR26923742, SRR26923741, SRR26923740, SRR26923739, SRR26923738, SRR26923737, SRR3192719, SRR3192720, SRR3192721, SRR3192722, SRR3192723, SRR3192724, SRR1528586, SRR1528587, SRR1528588, SRR1528589, SRR1528590, SRR1528591, SRR1528592, SRR1528593]
+    steps:
+      - name: Install Salmon
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y salmon
+          salmon --version
+      - name: Build full human transcriptome index
+        run: |
+          curl -fL --retry 3 https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_47/gencode.v47.transcripts.fa.gz -o transcripts.fa.gz
+          salmon index -t transcripts.fa.gz -i index -p 2 --gencode
+      - name: Download and quantify complete reads
+        env:
+          RUN: ${{ matrix.run }}
+        run: |
+          set -euo pipefail
+          curl -fLsS --retry 3 "https://www.ebi.ac.uk/ena/portal/api/filereport?accession=$RUN&result=read_run&fields=run_accession,library_layout,fastq_ftp,fastq_md5&format=tsv" > manifest.tsv
+          python - <<'PY'
+          import csv,subprocess
+          r=next(csv.DictReader(open('manifest.tsv'),delimiter='\t'))
+          urls=r['fastq_ftp'].split(';')
+          md5=r['fastq_md5'].split(';')
+          assert len(urls)==len(md5)==(2 if r['library_layout']=='PAIRED' else 1)
+          for i,(url,h) in enumerate(zip(urls,md5)):
+              f=f'read{i}.fq.gz'
+              subprocess.run(['curl','-fL','--retry','3','https://'+url,'-o',f],check=True)
+              subprocess.run(['md5sum','-c'],input=f'{h}  {f}\n',text=True,check=True)
+          args=['salmon','quant','-i','index','-l','A','-p','2','--validateMappings','--seqBias','--gcBias','-o','quant']
+          args+=['-1','read0.fq.gz','-2','read1.fq.gz'] if len(urls)==2 else ['-r','read0.fq.gz']
+          subprocess.run(args,check=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: salmon-${{ matrix.run }}
+          path: |
+            quant/
+            manifest.tsv
+          retention-days: 14
