@@ -1,0 +1,60 @@
+name: GSN Salmon SRA fallback
+on:
+  push:
+    branches: [analysis/znf750-klf4-gsn-20261210]
+    paths: ['.github/workflows/gsn-salmon-sra.yml']
+permissions:
+  contents: read
+jobs:
+  quant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        run: [SRR26923742, SRR26923741, SRR26923740, SRR26923739, SRR26923738, SRR26923737, SRR3192719, SRR3192720, SRR3192721, SRR3192723, SRR1528586, SRR1528587, SRR1528588, SRR1528589, SRR1528590, SRR1528591, SRR1528592, SRR1528593]
+    steps:
+      - name: Install Salmon
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y salmon sra-toolkit fastqc cutadapt
+          salmon --version
+      - uses: actions/cache@v4
+        id: idx
+        with:
+          path: index
+          key: salmon-gencode47-v1
+      - name: Build full human transcriptome index
+        if: steps.idx.outputs.cache-hit != 'true'
+        run: |
+          curl -fL --retry 8 --retry-all-errors --retry-delay 10 --connect-timeout 30 https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_47/gencode.v47.transcripts.fa.gz -o transcripts.fa.gz
+          salmon index -t transcripts.fa.gz -i index -p 2 --gencode
+      - name: Download and quantify complete reads
+        env:
+          RUN: ${{ matrix.run }}
+        run: |
+          set -euo pipefail
+          mkdir -p reads qc
+          prefetch "$RUN" --max-size 30G -O sra
+          fasterq-dump "sra/$RUN/$RUN.sra" --split-files -e 2 -O reads -t /tmp
+          rm -rf sra
+          for f in reads/*.fastq; do
+            gzip "$f"
+          done
+          fastqc -t 2 -o qc reads/*.gz
+          if test -f "reads/${RUN}_2.fastq.gz"; then
+            salmon quant -i index -l A -p 2 --validateMappings --seqBias --gcBias -1 "reads/${RUN}_1.fastq.gz" -2 "reads/${RUN}_2.fastq.gz" -o quant
+          else
+            f=$(find reads -name '*.gz' | head -1)
+            salmon quant -i index -l A -p 2 --validateMappings --seqBias -r "$f" -o quant
+          fi
+          printf 'run\n%s\n' "$RUN" > manifest.tsv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: salmon-${{ matrix.run }}
+          path: |
+            quant/
+            manifest.tsv
+            qc/
+          retention-days: 14
