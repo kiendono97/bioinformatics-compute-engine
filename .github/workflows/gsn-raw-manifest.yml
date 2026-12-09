@@ -1,0 +1,16 @@
+name: GSN raw RNA manifest
+on:
+  push:
+    branches: [analysis/znf750-klf4-gsn-20261210]
+    paths: ['analysis/gsn_isoform/ena_manifest.py','.github/workflows/gsn-raw-manifest.yml']
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -u analysis/gsn_isoform/ena_manifest.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raw-manifest
+          path: results/isoform_raw/
