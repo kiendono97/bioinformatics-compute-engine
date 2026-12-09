@@ -25,6 +25,10 @@ jobs:
       - name: Analyze real public GSE57702 and GSE32685
         run: |
           python -u analysis/znf750_gsn/run.py
+      - name: Check TP63 ChIP-seq in differentiated keratinocytes
+        run: |
+          python -m py_compile analysis/znf750_gsn/tp63_audit.py
+          python -u analysis/znf750_gsn/tp63_audit.py
       - name: Upload evidence and audit logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
