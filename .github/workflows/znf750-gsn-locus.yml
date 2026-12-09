@@ -1,0 +1,35 @@
+name: GSN ZNF750 KLF4 locus audit
+on:
+  push:
+    branches:
+      - analysis/znf750-klf4-gsn-20261210
+    paths:
+      - analysis/znf750_gsn/**
+      - .github/workflows/znf750-gsn-locus.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11.11'
+      - name: Compile pipeline
+        run: python -m py_compile analysis/znf750_gsn/run.py
+      - name: Analyze real public GSE57702 and GSE32685
+        run: |
+          python -u analysis/znf750_gsn/run.py
+      - name: Upload evidence and audit logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gsn-znf750-klf4-real-data
+          path: results/znf750_gsn/
+          retention-days: 7
+          if-no-files-found: warn
