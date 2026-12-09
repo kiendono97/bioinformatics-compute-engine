@@ -11,7 +11,7 @@ def grab(url,name):
  return p.read_bytes()
 def main():
  b="https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM830nnn/GSM830122/"
- meta=grab(b+"soft/GSM830122.soft.gz","gsm830122.soft.gz")
+ meta=grab("https://ftp.ncbi.nlm.nih.gov/geo/series/GSE33nnn/GSE33571/soft/GSE33571_family.soft.gz","gse33571_family.soft.gz")
  s=gzip.decompress(meta).decode("utf-8-sig",errors="replace")
  lines=[l for l in s.splitlines() if re.search(r"(reference|assembly|hg19|hg18|GRCh37|GRCh36|genome|bowtie|alignment|mapped|process)",l,re.I)]
  (P/"tp63_metadata_relevant.txt").write_text("\n".join(lines)+"\n")
