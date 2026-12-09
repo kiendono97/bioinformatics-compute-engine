@@ -1,0 +1,12 @@
+name	sha256	url
+acne	21cea5c45da4da08902ad5471e8b63a86355c68b97a1ea900cf1eff2ef22450c	https://ftp.ncbi.nlm.nih.gov/geo/series/GSE315nnn/GSE315350/suppl/GSE315350_raw_counts_All_Samples.csv.gz
+skin	6fb5a7a772095aeb3b5699ccbf5b0f34439ae4e5eab703a0862d73a002ee9c0b	https://ftp.ncbi.nlm.nih.gov/geo/series/GSE47nnn/GSE47944/suppl/GSE47944_ps_tt_gel_raw.txt.gz
+skinmeta	c0b36cb3fd90bb817ac7a5e345e93dce8bb7048e12f15716082f0855b66797a6	https://ftp.ncbi.nlm.nih.gov/geo/series/GSE47nnn/GSE47944/matrix/GSE47944_series_matrix.txt.gz
+mouse	87f2235f92c6574b69d30191358b311dafcf24db9a1d72e014fb794154b21b28	https://ftp.ncbi.nlm.nih.gov/geo/series/GSE47nnn/GSE47607/matrix/GSE47607_series_matrix.txt.gz
+gpl	394c103cf4ca99500d06369e4fb2b9b9bffc2c10fd3cbeb0b0d64c51c3fc95f8	https://ftp.ncbi.nlm.nih.gov/geo/platforms/GPL1nnn/GPL1261/annot/GPL1261.annot.gz
+spring	9b1ad7b56553eb5f995043216da9f2fe1dd839480226b05a8355b36cf847bcf9	https://media.springernature.com/full/springer-static/esm/art%3A10.1007%2Fs00204-026-04574-x/MediaObjects/204_2026_4574_MOESM1_ESM.xlsx
+md	473498f961377f2b44d1964c067e9b3dfc0a13fc1dc87b51b638d5265057d864	https://recount-opendata.s3.amazonaws.com/recount3/release/human/data_sources/sra/metadata/42/SRP026042/sra.sra.SRP026042.MD.gz
+mmon	a1a540c5d24fda5bf56545784ede564b1635c59806eed34becc42f61a7ac4417	https://recount-opendata.s3.amazonaws.com/recount3/release/human/data_sources/sra/metadata/42/SRP026042/sra.recount_qc.SRP026042.MD.gz
+s3MM	e5034d6565a179c9071eacc4ea86ff79d0f33e924707434a1fd1cc52f2361ad1	https://recount-opendata.s3.amazonaws.com/recount3/release/human/data_sources/sra/junctions/42/SRP026042/sra.junctions.SRP026042.ALL.MM.gz
+s3RR	911d2bdcaeb1573ebeaf77e8ac1e7855e869122c9bf82ea59b0ff62cff5d2ea0	https://recount-opendata.s3.amazonaws.com/recount3/release/human/data_sources/sra/junctions/42/SRP026042/sra.junctions.SRP026042.ALL.RR.gz
+s3ID	6137248be55f1f2670965e5ba7a20d7dc87a94fdf7d8d40fed6144affba067c5	https://recount-opendata.s3.amazonaws.com/recount3/release/human/data_sources/sra/junctions/42/SRP026042/sra.junctions.SRP026042.ALL.ID.gz

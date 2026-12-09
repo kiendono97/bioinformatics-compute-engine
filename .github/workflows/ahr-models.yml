@@ -1,0 +1,26 @@
+name: AHR GSN published matrices and skin junctions
+on:
+  push:
+    branches: [analysis/ahr-tapinarof-cgsn-20261210]
+    paths: ['.github/workflows/ahr-models.yml','analysis/ahr/models.R','analysis/ahr/prepare.py','analysis/ahr/downloads.tsv']
+permissions:
+  contents: read
+jobs:
+  models:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends r-base-core r-bioc-edger r-bioc-limma r-cran-statmod
+      - run: python analysis/ahr/prepare.py
+      - run: Rscript analysis/ahr/models.R
+      - name: Report GSN estimates
+        run: |
+          cat results/ahr/skin_isoform_contrasts.tsv
+          awk -F '\t' '$3=="GSN" || NR==1' results/ahr/gene_contrasts.tsv
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ahr-model-results
+          path: results/ahr/
