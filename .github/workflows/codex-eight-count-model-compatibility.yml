@@ -1,0 +1,32 @@
+name: Codex count-model compatibility controls
+on:
+  push:
+    branches: [analysis/codex-eight-geo-20261210]
+    paths: ['.github/workflows/codex-eight-count-model-compatibility.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: codex-eight-count-model-validation-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic_compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y r-base r-bioc-tximport r-bioc-deseq2 r-cran-jsonlite
+      - name: Validate count models against synthetic known directions
+        run: python3 -u analysis/codex_eight_recovery_20261210/validate_count_models.py 2>&1 | tee SYNTHETIC_COUNT_VALIDATION.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-eight-SYNTHETIC-model-validation-${{ github.run_id }}
+          path: |
+            SYNTHETIC_COUNT_VALIDATION/
+            SYNTHETIC_COUNT_VALIDATION.log
+          retention-days: 7
