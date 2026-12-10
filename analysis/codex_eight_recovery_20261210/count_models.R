@@ -27,9 +27,16 @@ fit <- function(label,meta,design,contrasts) {
  dds <- DESeqDataSetFromTximport(tt,colData=meta,design=design)
  dds <- dds[rowSums(counts(dds))>=10,]
  dds <- DESeq(dds,quiet=TRUE,parallel=FALSE)
+ cooks_cutoff <- qf(.99,ncol(mm),nrow(mm)-ncol(mm))
+ panel <- intersect(features,rownames(dds))
+ diagnostics <- do.call(rbind,lapply(panel,function(feature)data.frame(model=label,feature=feature,gsm=colnames(dds),cooks_distance=as.numeric(assays(dds)[['cooks']][feature,]),normalized_count=as.numeric(counts(dds,normalized=TRUE)[feature,]),cooks_cutoff=cooks_cutoff)))
+ write.csv(diagnostics,paste0('count_report/',label,'_panel_sample_diagnostics.csv'),row.names=FALSE)
  models[[label]] <<- list(formula=paste(deparse(design),collapse=''),n=nrow(meta),residual_df=nrow(mm)-qr(mm)$rank,samples=rownames(meta),coefficients=resultsNames(dds))
  for(n in names(contrasts)) {
   res <- as.data.frame(results(dds,contrast=contrasts[[n]],alpha=.05));res$feature <- rownames(res)
+  res$maxCooks <- mcols(dds)$maxCooks[match(res$feature,rownames(dds))]
+  res$cooks_cutoff <- cooks_cutoff
+  res$inference_status <- ifelse(!is.na(res$pvalue),ifelse(is.na(res$padj),'p available; adjusted p unavailable after independent filtering','tested under default DESeq2 filters'),ifelse(is.finite(res$maxCooks)&res$maxCooks>cooks_cutoff,'p suppressed by default Cook distance filter','p unavailable; no inferential claim'))
   res$ci_low <- res$log2FoldChange-1.96*res$lfcSE;res$ci_high <- res$log2FoldChange+1.96*res$lfcSE
   res$model <- label;res$contrast <- n
   write.csv(res,paste0('count_report/',label,'_',n,'_all_features.csv'),row.names=FALSE)
