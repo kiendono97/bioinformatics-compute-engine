@@ -1,0 +1,36 @@
+name: Codex reference and junction specificity diagnostic
+on:
+  push:
+    branches: [analysis/codex-eight-geo-20261210]
+    paths: ['.github/workflows/codex-eight-reference-diagnostic.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48495845107
+          name: codex-eight-GSE201094-48495845107-reference
+          path: .
+      - name: Inspect actual classification and junction targets
+        run: |
+          mkdir -p reference_diagnostic
+          cp reference/audit.json reference/classification.tsv reference/junctions.json reference/tss.json reference/genes.json reference_diagnostic/
+          python - <<'PY'
+          import json,collections,pathlib
+          p=pathlib.Path('reference_diagnostic');j=json.load(open(p/'junctions.json'));audit=json.load(open(p/'audit.json'))
+          counts=collections.Counter(x['classes'][0] for x in j if x['class_specific'])
+          result=dict(transcript_classes=dict(collections.Counter(audit['classification'].values())),class_specific_annotated_junctions=dict(counts),total_annotated_junctions=len(j),previous_classifier_identical=audit['prior_identical'],note='Annotation specificity only; unique genomic alignment and actual split reads still required. Shared junctions do not uniquely establish canonical protein class.')
+          (p/'summary.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-reference-diagnostic-${{ github.run_id }}
+          path: reference_diagnostic/
+          retention-days: 30
