@@ -1,0 +1,463 @@
+{
+  "accession": "GSE107871",
+  "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE107871",
+  "soft_sha256": "f069f1952d54a1572f299226d0bb61b52390db1ddc318e6a41bb0ac8c85723c5",
+  "samples": [
+    {
+      "gsm": "GSM2882390",
+      "title": "KC PN 1",
+      "characteristics": {
+        "tissue": "Monolayer keratinocytes",
+        "group": "uninvolved skin of psoriasis patients (PN)",
+        "patient": "1"
+      },
+      "srx": [
+        "SRX3459546"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "1",
+      "group": "PN",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882391",
+      "title": "KC PN 2",
+      "characteristics": {
+        "tissue": "Monolayer keratinocytes",
+        "group": "uninvolved skin of psoriasis patients (PN)",
+        "patient": "2"
+      },
+      "srx": [
+        "SRX3459547"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "2",
+      "group": "PN",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882392",
+      "title": "KC PN 3",
+      "characteristics": {
+        "tissue": "Monolayer keratinocytes",
+        "group": "uninvolved skin of psoriasis patients (PN)",
+        "patient": "3"
+      },
+      "srx": [
+        "SRX3459548"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "3",
+      "group": "PN",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882393",
+      "title": "KC PN 4",
+      "characteristics": {
+        "tissue": "Monolayer keratinocytes",
+        "group": "uninvolved skin of psoriasis patients (PN)",
+        "patient": "4"
+      },
+      "srx": [
+        "SRX3459549"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "4",
+      "group": "PN",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882394",
+      "title": "KC PP 1",
+      "characteristics": {
+        "tissue": "Monolayer keratinocytes",
+        "group": "lesional skin of psoriasis patients (PP)",
+        "patient": "1"
+      },
+      "srx": [
+        "SRX3459550"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "1",
+      "group": "PP",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882395",
+      "title": "KC PP 2",
+      "characteristics": {
+        "tissue": "Monolayer keratinocytes",
+        "group": "lesional skin of psoriasis patients (PP)",
+        "patient": "2"
+      },
+      "srx": [
+        "SRX3459551"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "2",
+      "group": "PP",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882396",
+      "title": "KC PP 3",
+      "characteristics": {
+        "tissue": "Monolayer keratinocytes",
+        "group": "lesional skin of psoriasis patients (PP)",
+        "patient": "3"
+      },
+      "srx": [
+        "SRX3459552"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "3",
+      "group": "PP",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882397",
+      "title": "KC PP 4",
+      "characteristics": {
+        "tissue": "Monolayer keratinocytes",
+        "group": "lesional skin of psoriasis patients (PP)",
+        "patient": "4"
+      },
+      "srx": [
+        "SRX3459553"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "4",
+      "group": "PP",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882398",
+      "title": "KC NN 5",
+      "characteristics": {
+        "tissue": "Monolayer keratinocytes",
+        "group": "normal skin from control individuals (NN)",
+        "patient": "5"
+      },
+      "srx": [
+        "SRX3459554"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "5",
+      "group": "NN",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882399",
+      "title": "KC NN 6",
+      "characteristics": {
+        "tissue": "Monolayer keratinocytes",
+        "group": "normal skin from control individuals (NN)",
+        "patient": "6"
+      },
+      "srx": [
+        "SRX3459555"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "6",
+      "group": "NN",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882400",
+      "title": "KC NN 7",
+      "characteristics": {
+        "tissue": "Monolayer keratinocytes",
+        "group": "normal skin from control individuals (NN)",
+        "patient": "7"
+      },
+      "srx": [
+        "SRX3459556"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "7",
+      "group": "NN",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882401",
+      "title": "KC NN 8",
+      "characteristics": {
+        "tissue": "Monolayer keratinocytes",
+        "group": "normal skin from control individuals (NN)",
+        "patient": "8"
+      },
+      "srx": [
+        "SRX3459557"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "8",
+      "group": "NN",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882402",
+      "title": "Skin PP 1",
+      "characteristics": {
+        "tissue": "Skin biopsy",
+        "group": "lesional skin of psoriasis patients (PP)",
+        "patient": "1"
+      },
+      "srx": [
+        "SRX3459558"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "1",
+      "group": "PP",
+      "time_hours": null,
+      "tissue": "Skin",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882403",
+      "title": "Skin PN 1",
+      "characteristics": {
+        "tissue": "Skin biopsy",
+        "group": "uninvolved skin of psoriasis patients (PN)",
+        "patient": "1"
+      },
+      "srx": [
+        "SRX3459559"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "1",
+      "group": "PN",
+      "time_hours": null,
+      "tissue": "Skin",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882404",
+      "title": "Skin PP 2",
+      "characteristics": {
+        "tissue": "Skin biopsy",
+        "group": "lesional skin of psoriasis patients (PP)",
+        "patient": "2"
+      },
+      "srx": [
+        "SRX3459560"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "2",
+      "group": "PP",
+      "time_hours": null,
+      "tissue": "Skin",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882405",
+      "title": "Skin PN 2",
+      "characteristics": {
+        "tissue": "Skin biopsy",
+        "group": "uninvolved skin of psoriasis patients (PN)",
+        "patient": "2"
+      },
+      "srx": [
+        "SRX3459561"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "2",
+      "group": "PN",
+      "time_hours": null,
+      "tissue": "Skin",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882406",
+      "title": "Skin PP 3",
+      "characteristics": {
+        "tissue": "Skin biopsy",
+        "group": "lesional skin of psoriasis patients (PP)",
+        "patient": "3"
+      },
+      "srx": [
+        "SRX3459562"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "3",
+      "group": "PP",
+      "time_hours": null,
+      "tissue": "Skin",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882407",
+      "title": "Skin PN 3",
+      "characteristics": {
+        "tissue": "Skin biopsy",
+        "group": "uninvolved skin of psoriasis patients (PN)",
+        "patient": "3"
+      },
+      "srx": [
+        "SRX3459563"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "3",
+      "group": "PN",
+      "time_hours": null,
+      "tissue": "Skin",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882408",
+      "title": "Skin PP 4",
+      "characteristics": {
+        "tissue": "Skin biopsy",
+        "group": "lesional skin of psoriasis patients (PP)",
+        "patient": "4"
+      },
+      "srx": [
+        "SRX3459564"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "4",
+      "group": "PP",
+      "time_hours": null,
+      "tissue": "Skin",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882409",
+      "title": "Skin PN 4",
+      "characteristics": {
+        "tissue": "Skin biopsy",
+        "group": "uninvolved skin of psoriasis patients (PN)",
+        "patient": "4"
+      },
+      "srx": [
+        "SRX3459565"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "4",
+      "group": "PN",
+      "time_hours": null,
+      "tissue": "Skin",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882410",
+      "title": "Skin NN 5",
+      "characteristics": {
+        "tissue": "Skin biopsy",
+        "group": "normal skin from control individuals (NN)",
+        "patient": "5"
+      },
+      "srx": [
+        "SRX3459566"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "5",
+      "group": "NN",
+      "time_hours": null,
+      "tissue": "Skin",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882411",
+      "title": "Skin NN 6",
+      "characteristics": {
+        "tissue": "Skin biopsy",
+        "group": "normal skin from control individuals (NN)",
+        "patient": "6"
+      },
+      "srx": [
+        "SRX3459567"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "6",
+      "group": "NN",
+      "time_hours": null,
+      "tissue": "Skin",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882412",
+      "title": "Skin NN 7",
+      "characteristics": {
+        "tissue": "Skin biopsy",
+        "group": "normal skin from control individuals (NN)",
+        "patient": "7"
+      },
+      "srx": [
+        "SRX3459568"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "7",
+      "group": "NN",
+      "time_hours": null,
+      "tissue": "Skin",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2882413",
+      "title": "Skin NN 8",
+      "characteristics": {
+        "tissue": "Skin biopsy",
+        "group": "normal skin from control individuals (NN)",
+        "patient": "8"
+      },
+      "srx": [
+        "SRX3459569"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "8",
+      "group": "NN",
+      "time_hours": null,
+      "tissue": "Skin",
+      "fraction": "total",
+      "treatment": "control"
+    }
+  ]
+}

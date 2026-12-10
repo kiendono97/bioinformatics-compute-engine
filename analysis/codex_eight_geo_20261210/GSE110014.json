@@ -1,0 +1,133 @@
+{
+  "accession": "GSE110014",
+  "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE110014",
+  "soft_sha256": "76fc1e78fa49972ad43bd2f2eab232aaea0172c6a8406d20c150cf3b6929b496",
+  "samples": [
+    {
+      "gsm": "GSM2976411",
+      "title": "T_Wild [C11_L1]",
+      "characteristics": {
+        "cell type": "Proliferating epidermal progenitors",
+        "tissue origin": "adult human epidermis",
+        "passages": "1-3",
+        "sirna": "control",
+        "rna": "Total mRNA"
+      },
+      "srx": [
+        "SRX3640121"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "control",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2976412",
+      "title": "Polysome_Wild [C1_L1]",
+      "characteristics": {
+        "cell type": "Proliferating epidermal progenitors",
+        "tissue origin": "adult human epidermis",
+        "passages": "1-3",
+        "sirna": "control",
+        "rna": "Polysomal mRNA"
+      },
+      "srx": [
+        "SRX3640122"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "control",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "polysome",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2976413",
+      "title": "Polysome_Wild [C2_L1]",
+      "characteristics": {
+        "cell type": "Proliferating epidermal progenitors",
+        "tissue origin": "adult human epidermis",
+        "passages": "1-3",
+        "sirna": "control",
+        "rna": "Polysomal mRNA"
+      },
+      "srx": [
+        "SRX3640123"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "control",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "polysome",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2976414",
+      "title": "T_Kn [S11_L1]",
+      "characteristics": {
+        "cell type": "Proliferating epidermal progenitors",
+        "tissue origin": "adult human epidermis",
+        "passages": "1-3",
+        "sirna": "YBX1",
+        "rna": "Total mRNA"
+      },
+      "srx": [
+        "SRX3640124"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "YBX1",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "YBX1_KD"
+    },
+    {
+      "gsm": "GSM2976415",
+      "title": "Polysome_Kn [S1_L1]",
+      "characteristics": {
+        "cell type": "Proliferating epidermal progenitors",
+        "tissue origin": "adult human epidermis",
+        "passages": "1-3",
+        "sirna": "YBX1",
+        "rna": "Polysomal mRNA"
+      },
+      "srx": [
+        "SRX3640125"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "YBX1",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "polysome",
+      "treatment": "YBX1_KD"
+    },
+    {
+      "gsm": "GSM2976416",
+      "title": "Polysome_Kn [S2_L1]",
+      "characteristics": {
+        "cell type": "Proliferating epidermal progenitors",
+        "tissue origin": "adult human epidermis",
+        "passages": "1-3",
+        "sirna": "YBX1",
+        "rna": "Polysomal mRNA"
+      },
+      "srx": [
+        "SRX3640126"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "YBX1",
+      "time_hours": null,
+      "tissue": "KC",
+      "fraction": "polysome",
+      "treatment": "YBX1_KD"
+    }
+  ]
+}

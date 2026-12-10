@@ -1,0 +1,114 @@
+name: Codex independent GSE110014
+on:
+  push:
+    branches: [analysis/codex-eight-geo-20261210]
+    paths: ['analysis/codex_eight_geo_20261210/**', '.github/workflows/codex-eight-gse110014.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: codex-eight-GSE110014-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update -qq && sudo apt-get install -y salmon
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48448412089
+          name: gsn-isoform-aggregate
+          path: prior
+      - name: Verify live GEO and ENA sample identities
+        run: python -u analysis/codex_eight_geo_20261210/metadata.py GSE110014 2>&1 | tee metadata.log
+        shell: bash -e -o pipefail {0}
+      - name: Audit protein classification and build full transcriptome index
+        run: python -u analysis/codex_eight_geo_20261210/reference.py 2>&1 | tee reference.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-eight-GSE110014-${{ github.run_id }}-reference
+          path: |
+            reference/
+            metadata/
+            prior/
+            metadata.log
+            reference.log
+          retention-days: 30
+  quantify:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        gsm: ["GSM2976411", "GSM2976412", "GSM2976413", "GSM2976414", "GSM2976415", "GSM2976416"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Free unused software on disposable runner
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y salmon fastp hisat2
+          python -m pip install pysam==0.23.3
+          salmon --version
+          fastp --version
+          hisat2 --version
+          df -h .
+      - uses: actions/download-artifact@v4
+        with:
+          name: codex-eight-GSE110014-${{ github.run_id }}-reference
+          path: .
+      - name: Full FASTQ QC, Salmon and applicable split reads
+        run: python -u analysis/codex_eight_geo_20261210/quantify.py GSE110014 ${{ matrix.gsm }} 2>&1 | tee quantify.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-eight-GSE110014-${{ github.run_id }}-${{ matrix.gsm }}
+          path: |
+            sample/
+            quantify.log
+          retention-days: 30
+  analyze:
+    if: ${{ always() && needs.prepare.result == 'success' }}
+    needs: [prepare, quantify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==1.26.4 pandas==2.2.3 scipy==1.13.1 statsmodels==0.14.4
+      - uses: actions/download-artifact@v4
+        with:
+          name: codex-eight-GSE110014-${{ github.run_id }}-reference
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: codex-eight-GSE110014-${{ github.run_id }}-GSM*
+          path: samples
+      - name: Independent study statistics and limitations
+        run: python -u analysis/codex_eight_geo_20261210/analyze.py GSE110014 2>&1 | tee analysis.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-eight-GSE110014-${{ github.run_id }}-report
+          path: |
+            report/
+            analysis.log
+          retention-days: 30

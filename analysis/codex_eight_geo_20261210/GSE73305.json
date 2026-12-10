@@ -1,0 +1,121 @@
+{
+  "accession": "GSE73305",
+  "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE73305",
+  "soft_sha256": "98e6fb649cd1afa008e78196977c088bb2f02ce22f2c1c8f558a2433b6d54a2d",
+  "samples": [
+    {
+      "gsm": "GSM1890535",
+      "title": "UD",
+      "characteristics": {
+        "cell type": "keratinocyte",
+        "treatment": "undifferentiated",
+        "time": "control"
+      },
+      "srx": [
+        "SRX1272182"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "UD",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM1890536",
+      "title": "D1",
+      "characteristics": {
+        "cell type": "keratinocyte",
+        "treatment": "differentiated in 1.3mM Ca2+",
+        "time": "24 hours"
+      },
+      "srx": [
+        "SRX1272183"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "D1",
+      "time_hours": 24,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM1890537",
+      "title": "D2",
+      "characteristics": {
+        "cell type": "keratinocyte",
+        "treatment": "differentiated in 1.3mM Ca2+",
+        "time": "48 hours"
+      },
+      "srx": [
+        "SRX1272184"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "D2",
+      "time_hours": 48,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM1890538",
+      "title": "D3",
+      "characteristics": {
+        "cell type": "keratinocyte",
+        "treatment": "differentiated in 1.3mM Ca2+",
+        "time": "72 hours"
+      },
+      "srx": [
+        "SRX1272185"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "D3",
+      "time_hours": 72,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM1890539",
+      "title": "D4",
+      "characteristics": {
+        "cell type": "keratinocyte",
+        "treatment": "differentiated in 1.3mM Ca2+",
+        "time": "96 hours"
+      },
+      "srx": [
+        "SRX1272186"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "D4",
+      "time_hours": 96,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM1890540",
+      "title": "D5",
+      "characteristics": {
+        "cell type": "keratinocyte",
+        "treatment": "differentiated in 1.3mM Ca2+",
+        "time": "120 hours"
+      },
+      "srx": [
+        "SRX1272187"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "D5",
+      "time_hours": 120,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    }
+  ]
+}

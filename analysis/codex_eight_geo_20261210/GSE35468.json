@@ -1,0 +1,61 @@
+{
+  "accession": "GSE35468",
+  "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE35468",
+  "soft_sha256": "c60ff520b14dd87c0983d7528e2d3ec64198ee7a9ba838cc7b54efff9e582f49",
+  "samples": [
+    {
+      "gsm": "GSM869033",
+      "title": "d0_kc_diff_1",
+      "characteristics": {
+        "cell type": "primary keratinocytes",
+        "day of differentiation": "d0"
+      },
+      "srx": [
+        "SRX118281"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "d0",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM869034",
+      "title": "d3_kc_diff_1",
+      "characteristics": {
+        "cell type": "primary keratinocytes",
+        "day of differentiation": "d3"
+      },
+      "srx": [
+        "SRX118282"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "d3",
+      "time_hours": 72,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM869035",
+      "title": "d6_kc_diff_1",
+      "characteristics": {
+        "cell type": "primary keratinocytes",
+        "day of differentiation": "d6"
+      },
+      "srx": [
+        "SRX118283"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "d6",
+      "time_hours": 144,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    }
+  ]
+}

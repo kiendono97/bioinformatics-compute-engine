@@ -1,0 +1,32 @@
+name: Codex independent GSE84662
+on:
+  push:
+    branches: [analysis/codex-eight-geo-20261210]
+    paths: ['analysis/codex_eight_geo_20261210/**', '.github/workflows/codex-eight-gse84662.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: codex-eight-GSE84662-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  epigenomics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==1.26.4 pandas==2.2.3 pyBigWig==0.3.24
+      - run: python -u analysis/codex_eight_geo_20261210/epigenomics.py 2>&1 | tee epigenomics.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-eight-GSE84662-${{ github.run_id }}-epigenomics
+          path: |
+            report/
+            epigenomics.log
+          retention-days: 30

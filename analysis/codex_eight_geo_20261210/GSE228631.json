@@ -1,0 +1,307 @@
+{
+  "accession": "GSE228631",
+  "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE228631",
+  "soft_sha256": "13746c1f0e6fdf47fa55582c7cef0f894181efeb56bac86af5544999ea51445b",
+  "samples": [
+    {
+      "gsm": "GSM7134159",
+      "title": "1_HEK_Basal",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "None",
+        "replicates": "1"
+      },
+      "srx": [
+        "SRX19835833"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Basal",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134160",
+      "title": "2_HEK_Basal",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "None",
+        "replicates": "2"
+      },
+      "srx": [
+        "SRX19835834"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Basal",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134162",
+      "title": "3_HEK_Basal",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "None",
+        "replicates": "3"
+      },
+      "srx": [
+        "SRX19835835"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Basal",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134163",
+      "title": "4_HEK_Basal_NoEpi",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "No Epinephrine",
+        "replicates": "1"
+      },
+      "srx": [
+        "SRX19835836"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Basal_NoEpi",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134164",
+      "title": "5_HEK_Basal_NoEpi",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "No Epinephrine",
+        "replicates": "2"
+      },
+      "srx": [
+        "SRX19835837"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Basal_NoEpi",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134166",
+      "title": "6_HEK_Basal_NoEpi",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "No Epinephrine",
+        "replicates": "3"
+      },
+      "srx": [
+        "SRX19835838"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Basal_NoEpi",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134167",
+      "title": "7_HEK_Diff_24hs",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "calcium_24hs",
+        "replicates": "1"
+      },
+      "srx": [
+        "SRX19835839"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Diff_24hs",
+      "time_hours": 24,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134168",
+      "title": "8_HEK_Diff_24hs",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "calcium_24hs",
+        "replicates": "2"
+      },
+      "srx": [
+        "SRX19835840"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Diff_24hs",
+      "time_hours": 24,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134170",
+      "title": "9_HEK_Diff_24hs",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "calcium_24hs",
+        "replicates": "3"
+      },
+      "srx": [
+        "SRX19835841"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Diff_24hs",
+      "time_hours": 24,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134171",
+      "title": "10_HEK_Diff_48hs",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "calcium_48hs",
+        "replicates": "1"
+      },
+      "srx": [
+        "SRX19835842"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Diff_48hs",
+      "time_hours": 48,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134172",
+      "title": "11_HEK_Diff_48hs",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "calcium_48hs",
+        "replicates": "2"
+      },
+      "srx": [
+        "SRX19835843"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Diff_48hs",
+      "time_hours": 48,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134173",
+      "title": "12_HEK_Diff_48hs",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "calcium_48hs",
+        "replicates": "3"
+      },
+      "srx": [
+        "SRX19835844"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Diff_48hs",
+      "time_hours": 48,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134175",
+      "title": "13_HEK_Diff_92hs",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "calcium_92hs",
+        "replicates": "1"
+      },
+      "srx": [
+        "SRX19835845"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Diff_92hs",
+      "time_hours": 92,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134176",
+      "title": "14_HEK_Diff_92hs",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "calcium_92hs",
+        "replicates": "2"
+      },
+      "srx": [
+        "SRX19835846"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Diff_92hs",
+      "time_hours": 92,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM7134177",
+      "title": "15_HEK_Diff_92hs",
+      "characteristics": {
+        "cell type": "Primary neonatal pooled human keratinocytes",
+        "tissue": "skin",
+        "treatment": "calcium_92hs",
+        "replicates": "3"
+      },
+      "srx": [
+        "SRX19835847"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "Diff_92hs",
+      "time_hours": 92,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    }
+  ]
+}

@@ -1,0 +1,133 @@
+{
+  "accession": "GSE201094",
+  "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE201094",
+  "soft_sha256": "06a12027a81e53b83393fb93eaad551375156ceae1daad4a8a5cc02910aebef4",
+  "samples": [
+    {
+      "gsm": "GSM6050574",
+      "title": "NHEK, Alpha, progenitors",
+      "characteristics": {
+        "tissue": "skin",
+        "cell line": "primary cells",
+        "cell type": "keratinocyte",
+        "genotype": "wild type",
+        "treatment": "none"
+      },
+      "srx": [
+        "SRX14927543"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "Alpha",
+      "group": "basal",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM6050575",
+      "title": "NHEK, Golf, progenitors",
+      "characteristics": {
+        "tissue": "skin",
+        "cell line": "primary cells",
+        "cell type": "keratinocyte",
+        "genotype": "wild type",
+        "treatment": "none"
+      },
+      "srx": [
+        "SRX14927544"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "Golf",
+      "group": "basal",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM6050576",
+      "title": "NHEK, Hotel, progenitors",
+      "characteristics": {
+        "tissue": "skin",
+        "cell line": "primary cells",
+        "cell type": "keratinocyte",
+        "genotype": "wild type",
+        "treatment": "none"
+      },
+      "srx": [
+        "SRX14927545"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "Hotel",
+      "group": "basal",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM6050577",
+      "title": "NHEK, Alpha, differentiated",
+      "characteristics": {
+        "tissue": "skin",
+        "cell line": "primary cells",
+        "cell type": "keratinocyte",
+        "genotype": "wild type",
+        "treatment": "1.2 mM calcium x 96 hours"
+      },
+      "srx": [
+        "SRX14927546"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "Alpha",
+      "group": "diff",
+      "time_hours": 96,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM6050578",
+      "title": "NHEK, Golf, differentiated",
+      "characteristics": {
+        "tissue": "skin",
+        "cell line": "primary cells",
+        "cell type": "keratinocyte",
+        "genotype": "wild type",
+        "treatment": "1.2 mM calcium x 96 hours"
+      },
+      "srx": [
+        "SRX14927547"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "Golf",
+      "group": "diff",
+      "time_hours": 96,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM6050579",
+      "title": "NHEK, Hotel, differentiated",
+      "characteristics": {
+        "tissue": "skin",
+        "cell line": "primary cells",
+        "cell type": "keratinocyte",
+        "genotype": "wild type",
+        "treatment": "1.2 mM calcium x 96 hours"
+      },
+      "srx": [
+        "SRX14927548"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "Hotel",
+      "group": "diff",
+      "time_hours": 96,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    }
+  ]
+}

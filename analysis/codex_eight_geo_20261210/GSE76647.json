@@ -1,0 +1,187 @@
+{
+  "accession": "GSE76647",
+  "source": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE76647",
+  "soft_sha256": "9b10925510d2ed03000d105d9bd281176ff0431d1581ed9f7c29081c45017091",
+  "samples": [
+    {
+      "gsm": "GSM2031982",
+      "title": "5p4_25c",
+      "characteristics": {
+        "cell type": "Keratinocytes",
+        "differentiation stage": "Undifferentiated"
+      },
+      "srx": [
+        "SRX1521969"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "basal",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2031983",
+      "title": "5p4_27c",
+      "characteristics": {
+        "cell type": "keratinocytes",
+        "differentiation stage": "Undifferentiated"
+      },
+      "srx": [
+        "SRX1521970"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "basal",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2031984",
+      "title": "5p4_28c",
+      "characteristics": {
+        "cell type": "Keratinocytes",
+        "differentiation stage": "differentiated for 5 days"
+      },
+      "srx": [
+        "SRX1521971"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "diff",
+      "time_hours": 120,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2031985",
+      "title": "5p4_29c",
+      "characteristics": {
+        "cell type": "Keratinocytes",
+        "differentiation stage": "differentiated for 5 days"
+      },
+      "srx": [
+        "SRX1521972"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "diff",
+      "time_hours": 120,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2031986",
+      "title": "5p4_30c",
+      "characteristics": {
+        "cell type": "Keratinocytes",
+        "differentiation stage": "differentiated for 5 days"
+      },
+      "srx": [
+        "SRX1521973"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "diff",
+      "time_hours": 120,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "control"
+    },
+    {
+      "gsm": "GSM2031987",
+      "title": "5p4_31cfoxc1",
+      "characteristics": {
+        "cell type": "Keratinocytes",
+        "differentiation stage": "Undifferentiated"
+      },
+      "srx": [
+        "SRX1521974"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "basal",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "FOXC1_KD"
+    },
+    {
+      "gsm": "GSM2031988",
+      "title": "5p4_32cfoxc1",
+      "characteristics": {
+        "cell type": "Keratinocytes",
+        "differentiation stage": "Undifferentiated"
+      },
+      "srx": [
+        "SRX1521975"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "basal",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "FOXC1_KD"
+    },
+    {
+      "gsm": "GSM2031989",
+      "title": "5p4_33cfoxc1",
+      "characteristics": {
+        "cell type": "Keratinocytes",
+        "differentiation stage": "Undifferentiated"
+      },
+      "srx": [
+        "SRX1521976"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "basal",
+      "time_hours": 0,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "FOXC1_KD"
+    },
+    {
+      "gsm": "GSM2031990",
+      "title": "5p4_34cfoxc1",
+      "characteristics": {
+        "cell type": "Keratinocytes",
+        "differentiation stage": "differentiated for 5 days"
+      },
+      "srx": [
+        "SRX1521977"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "diff",
+      "time_hours": 120,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "FOXC1_KD"
+    },
+    {
+      "gsm": "GSM2031991",
+      "title": "5p4_35cfoxc1",
+      "characteristics": {
+        "cell type": "Keratinocytes",
+        "differentiation stage": "differentiated for 5 days"
+      },
+      "srx": [
+        "SRX1521978"
+      ],
+      "assay": "RNA-Seq",
+      "donor": "",
+      "group": "diff",
+      "time_hours": 120,
+      "tissue": "KC",
+      "fraction": "total",
+      "treatment": "FOXC1_KD"
+    }
+  ]
+}
