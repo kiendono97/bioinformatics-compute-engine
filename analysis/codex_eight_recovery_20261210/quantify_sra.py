@@ -43,7 +43,7 @@ for r in runs:
  cmd=['fastp','-i',paths[0],'--disable_adapter_trimming','--disable_quality_filtering','--disable_length_filtering','--dont_eval_duplication','--thread','2','--json',str(qc),'--html',str(qc.with_suffix('.html'))]
  if paired:cmd+=['-I',paths[1]]
  run(cmd);q=json.load(open(qc));assert q['summary']['before_filtering']['total_reads']==int(r['read_count']),'Incomplete or unexpected read count';assert q['summary']['before_filtering']['total_bases']==int(r['base_count']),'Unexpected base count';qcs.append(q['summary']['before_filtering']);mean_lengths.append(q['summary']['before_filtering']['read1_mean_length'])
-cmd=['salmon','quant','-i','reference/index','-l','A','-p',str(min(4,os.cpu_count() or 2)),'--validateMappings','--seqBias','--gcBias','--numBootstraps','20','-o',str(out/'quant')]
+cmd=['salmon','quant','-i','reference/index','-l','A','-p',str(min(4,os.cpu_count() or 2)),'--validateMappings','--seqBias','--gcBias','--numBootstraps',str(int(os.environ.get('SALMON_BOOTSTRAPS','20'))),'-o',str(out/'quant')]
 if paired:cmd+=['-1',','.join(left),'-2',','.join(right)]
 else:cmd+=['-r',','.join(left),'--fldMean','200','--fldSD','80']
 run(cmd)
@@ -54,6 +54,7 @@ save(qc,out/'qc.json');save(transfers,out/'transfers.json');save(s,out/'metadata
 if a=='GSE201094':
  import pysam
  f=download('https://genome-idx.s3.amazonaws.com/hisat/grch38_genome.tar.gz','hisat.tar.gz')
+ save(dict(url='https://genome-idx.s3.amazonaws.com/hisat/grch38_genome.tar.gz',archive_sha256=digest(f),reference='GRCh38 full-genome HISAT2 index; GENCODE v47 GRCh38 junction coordinates'),out/'junction_reference.json')
  run(['tar','-xzf',str(f)]);f.unlink()
  idx=next(pathlib.Path('.').glob('grch38*/genome.1.ht2')).as_posix().removesuffix('.1.ht2')
  cmd=['hisat2','-x',idx,'-p',str(min(4,os.cpu_count() or 2)),'--summary-file',str(out/'hisat2_summary.txt')]

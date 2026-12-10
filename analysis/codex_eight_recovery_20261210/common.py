@@ -15,7 +15,7 @@ def download(url,path,expected_bytes=None,expected_md5=None):
   attempts=6 if expected_bytes is not None else 1
   for outer in range(attempts):
    candidate=url
-   if expected_bytes is not None:
+   if expected_md5 is not None:
     candidate=('http://' if outer%2==0 else 'https://')+url.split('://',1)[1]
    cmd=['aria2c','--continue=true','--max-connection-per-server=2','--split=2','--min-split-size=16M','--file-allocation=none','--max-tries=100','--retry-wait=5','--timeout=45','--connect-timeout=30','--auto-file-renaming=false','--allow-overwrite=true','--summary-interval=60','--console-log-level=warn','--download-result=hide','--dir='+str(path.parent),'--out='+path.name]
    if expected_md5:cmd+=['--checksum=md5='+expected_md5,'--check-integrity=true']
