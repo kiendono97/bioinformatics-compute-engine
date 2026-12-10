@@ -73,6 +73,7 @@ jobs:
         run: |
           python -u analysis/codex_eight_recovery_20261210/junctions_fasta.py GSE76647 ${{ matrix.gsm }} 2>&1 | tee junctions.log
           cp -R junction_sample/${{ matrix.gsm }}/. sample/${{ matrix.gsm }}/
+          cp junction_sample/${{ matrix.gsm }}/status.json sample/${{ matrix.gsm }}/junction_status.json
         shell: bash -e -o pipefail {0}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -81,6 +82,7 @@ jobs:
           path: |
             sample/
             quantify.log
+            junctions.log
           retention-days: 30
   analyze:
     env:
