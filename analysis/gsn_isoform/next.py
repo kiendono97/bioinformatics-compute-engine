@@ -1,4 +1,6 @@
-import sys,glob,json,os,gzip,urllib.request,csv
+import sys,glob,json,os,gzip,urllib.request,csv,subprocess
+def download(url,path):
+ subprocess.run(['curl','-fL','--retry','8','--retry-all-errors','--connect-timeout','30',url,'-o',path],check=True)
 import pandas as pd,numpy as np
 from scipy.stats import pearsonr,ttest_ind
 from statsmodels.stats.multitest import multipletests
@@ -16,13 +18,13 @@ if mode=='qc':
   rows.append(dict(run=run,**{k:meta.get(k) for k in ['num_processed','num_mapped','percent_mapped','library_types','num_decoy_fragments']},gsn_reads=g.NumReads.sum(),gsn_tpm=g.TPM.sum()))
  pd.DataFrame(rows).to_csv('out/qc.csv',index=False)
 elif mode=='tf':
- urllib.request.urlretrieve('https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_47/gencode.v47.transcripts.fa.gz','transcripts.gz')
+ download('https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_47/gencode.v47.transcripts.fa.gz','transcripts.gz')
  genes={}
  for l in gzip.open('transcripts.gz','rt'):
   if l.startswith('>'):
    a=l[1:].strip().split('|');genes[a[0]]=a[5]
  # curated human TF list, Lambert et al.
- urllib.request.urlretrieve('https://humantfs.ccbr.utoronto.ca/download/v_1.01/TF_names_v_1.01.txt','tf.txt')
+ download('https://humantfs.ccbr.utoronto.ca/download/v_1.01/TF_names_v_1.01.txt','tf.txt')
  tfs=set(open('tf.txt').read().split())
  rows=[]
  for run,p in files.items():
@@ -51,7 +53,7 @@ elif mode=='tf':
    results.append(dict(iso=k,control=x.mean(),treated=y.mean(),log2fc=np.log2(y.mean()/x.mean()),p=ttest_ind(np.log2(x+.1),np.log2(y+.1),equal_var=False).pvalue,n=3))
   pd.DataFrame(results).to_csv('out/'+label+'.csv',index=False)
 else:
- urllib.request.urlretrieve('https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_47/gencode.v47.annotation.gtf.gz','annotation.gz')
+ download('https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_47/gencode.v47.annotation.gtf.gz','annotation.gz')
  ex={}
  for l in gzip.open('annotation.gz','rt'):
   if l.startswith('#'):continue
