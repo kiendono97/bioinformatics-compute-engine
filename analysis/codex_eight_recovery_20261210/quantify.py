@@ -32,7 +32,7 @@ for r in runs:
  cmd=['fastp','-i',paths[0],'--disable_adapter_trimming','--disable_quality_filtering','--disable_length_filtering','--dont_eval_duplication','--thread','2','--json',str(qc),'--html',str(qc.with_suffix('.html'))]
  if paired:cmd+=['-I',paths[1]]
  run(cmd);q=json.load(open(qc));qcs.append(q['summary']['before_filtering']);mean_lengths.append(q['summary']['before_filtering']['read1_mean_length'])
-cmd=['salmon','quant','-i','reference/index','-l','A','-p','2','--validateMappings','--seqBias','--gcBias','--numBootstraps','20','-o',str(out/'quant')]
+cmd=['salmon','quant','-i','reference/index','-l','A','-p','2','--validateMappings','--seqBias','--gcBias','--numBootstraps',str(int(os.environ.get('SALMON_BOOTSTRAPS','20'))),'-o',str(out/'quant')]
 if paired:cmd+=['-1',','.join(left),'-2',','.join(right)]
 else:cmd+=['-r',','.join(left),'--fldMean','200','--fldSD','80']
 run(cmd)
