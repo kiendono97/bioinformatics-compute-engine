@@ -9,7 +9,7 @@ def run(args,**kw):
  print('EXEC',args,flush=True);return subprocess.run(args,check=True,**kw)
 def download(url,path):
  path=pathlib.Path(path);path.parent.mkdir(parents=True,exist_ok=True);url=url.replace('ftp://','https://')
- resume=any(url.lower().split('?')[0].endswith(x) for x in ('.gz','.bw','.bigwig','.tar'))
+ resume=any(url.lower().split('?')[0].endswith(x) for x in ('.gz','.bw','.bigwig','.tar','.sra'))
  if resume and shutil.which('aria2c'):
   run(['aria2c','--continue=true','--max-connection-per-server=2','--split=2','--min-split-size=16M','--file-allocation=none','--max-tries=100','--retry-wait=5','--timeout=45','--connect-timeout=30','--auto-file-renaming=false','--allow-overwrite=true','--summary-interval=60','--dir='+str(path.parent),'--out='+path.name,url])
   return path
