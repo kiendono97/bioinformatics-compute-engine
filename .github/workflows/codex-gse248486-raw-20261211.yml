@@ -1,8 +1,5 @@
 name: Codex GSE248486 raw P0 P1 P2 validation
 on:
-  push:
-    branches: [analysis/codex-gse248486-raw-p0-p1-p2-20261211]
-    paths: ['analysis/codex_gse248486_raw_20261211/**', '.github/workflows/codex-gse248486-raw-20261211.yml']
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,0 +1,115 @@
+name: Codex GSE248486 complete raw recovery
+on:
+  push:
+    branches: [analysis/codex-gse248486-raw-p0-p1-p2-20261211]
+    paths: ['.github/workflows/codex-gse248486-raw-recovery-20261211.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: codex-gse248486-raw-20261211-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fastp salmon python3-pysam
+      - name: Non-biological operational check before raw transfers
+        run: /usr/bin/python3 analysis/codex_gse248486_raw_20261211/compatibility.py
+  reads:
+    needs: compatibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      RAW_SOURCE: sra
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        sample: [GSM7915839, GSM7915840, GSM7915841, GSM7915842, GSM7915843, GSM7915844]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare ephemeral runner space and tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -qq
+          sudo apt-get install -y salmon hisat2 fastp sra-toolkit python3-pysam
+          df -h .
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48612358493
+          name: codex-gse248486-reference-48612358493
+          path: reference_download
+      - run: |
+          mv reference_download/reference reference
+          test -f reference/index/versionInfo.json
+      - name: Complete full-quality raw extraction and QC
+        run: /usr/bin/python3 -u analysis/codex_gse248486_raw_20261211/quantify.py ${{ matrix.sample }} prepare 2>&1 | tee prepare.log
+        shell: bash -e -o pipefail {0}
+      - name: Whole-transcriptome quantification with 50 bootstraps
+        run: /usr/bin/python3 -u analysis/codex_gse248486_raw_20261211/quantify.py ${{ matrix.sample }} quantify 2>&1 | tee quantification.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codex-gse248486-quant-${{ matrix.sample }}-${{ github.run_id }}
+          path: samples/
+          retention-days: 90
+      - name: Independent whole-genome alignment and splice-read evidence
+        run: /usr/bin/python3 -u analysis/codex_gse248486_raw_20261211/quantify.py ${{ matrix.sample }} align 2>&1 | tee alignment.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-gse248486-${{ matrix.sample }}-${{ github.run_id }}
+          path: |
+            samples/
+            prepare.log
+            quantification.log
+            alignment.log
+          retention-days: 90
+  statistics:
+    needs: reads
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y r-base r-bioc-tximport r-bioc-deseq2 r-cran-jsonlite python3-numpy python3-pandas python3-matplotlib
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48612358493
+          name: codex-gse248486-reference-48612358493
+          path: reference_download
+      - run: mv reference_download/reference reference
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: codex-gse248486-GSM*-${{ github.run_id }}
+          path: collected
+      - name: Assemble complete samples by explicit identity
+        run: |
+          mkdir -p samples
+          for p in collected/*/samples/GSM*; do cp -a "$p" samples/; done
+          test "$(find samples -name qc.json | wc -l)" -eq 6
+      - name: Predeclared RNA and genome-wide junction models
+        run: Rscript analysis/codex_gse248486_raw_20261211/analyze.R 2>&1 | tee statistical.log
+        shell: bash -e -o pipefail {0}
+      - name: QC, evidence tables, figures and interpretation boundaries
+        run: /usr/bin/python3 -u analysis/codex_gse248486_raw_20261211/summarize.py 2>&1 | tee report.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-gse248486-final-${{ github.run_id }}
+          path: |
+            report/
+            statistical.log
+            report.log
+          retention-days: 90

@@ -2,29 +2,45 @@
 import sys,os,pathlib,json,subprocess,shutil,collections,gzip,csv,urllib.request
 import pysam
 from common import *
+stage=sys.argv[2]if len(sys.argv)>2 else'all'
+assert stage in['all','prepare','quantify','align']
 sid=sys.argv[1];s=next(x for x in samples()if x['sample_alias']==sid);acc=s['run_accession'];out=pathlib.Path('samples')/sid;out.mkdir(parents=True,exist_ok=True)
-assert s['library_layout']=='PAIRED';paths=[];transfers=[]
-try:
-    for i,(u,size,md5)in enumerate(zip(s['fastq_ftp'].split(';'),s['fastq_bytes'].split(';'),s['fastq_md5'].split(';'))):
-        p=pathlib.Path(f'{acc}_{i+1}.fastq.gz');url='https://'+u.removeprefix('ftp://')
-        download(url,p,size,md5,max_seconds=1600);paths.append(str(p));transfers.append(dict(url=url,md5=md5,bytes=int(size),sha256=digest(p)))
-    assert len(paths)==2
-except Exception as exc:
-    print('ENA_FALLBACK',str(exc),flush=True)
-    for p in pathlib.Path('.').glob(acc+'*.fastq.gz'):p.unlink()
-    paths=[];transfers=[];url=f'https://sra-pub-run-odp.s3.amazonaws.com/sra/{acc}/{acc}'
-    with urllib.request.urlopen(urllib.request.Request(url,method='HEAD'),timeout=60)as h:expected=int(h.headers['Content-Length'])
-    archive=download(url,acc+'.sra',size=expected,max_seconds=2100);sha=digest(archive);run(['vdb-validate',str(archive)])
-    reads=pathlib.Path('raw')/acc;reads.mkdir(parents=True,exist_ok=True)
-    with open(out/'fastq_dump.log','w')as log:run(['fastq-dump','--gzip','--split-files','--skip-technical','-O',str(reads),str(archive)],stdout=log,stderr=subprocess.STDOUT)
-    paths=[str(reads/(acc+f'_{i}.fastq.gz'))for i in [1,2]];assert all(pathlib.Path(x).is_file()for x in paths)
-    assert len(list(reads.glob('*.fastq.gz')))==2
-    transfers=[dict(source='full-quality normalized SRA, not SRA Lite',url=url,archive_bytes=expected,archive_sha256=sha,vdb_validate='passed',generated_fastq_sha256={p:digest(p)for p in paths})];archive.unlink()
-run(['fastp','-i',paths[0],'-I',paths[1],'-o','/dev/null','-O','/dev/null','--disable_adapter_trimming','--disable_quality_filtering','--disable_length_filtering','--thread','4','--json',str(out/'fastp.json'),'--html',str(out/'fastp.html')])
-q=json.load(open(out/'fastp.json'));raw=q['summary']['before_filtering'];assert raw['total_reads']==2*int(s['read_count']),(raw,s)
-assert raw['total_bases']==int(s['base_count']),(raw,s)
-run(['salmon','quant','-i','reference/index','-l','A','-1',paths[0],'-2',paths[1],'-p','4','--validateMappings','--seqBias','--gcBias','--numBootstraps','50','--seed','248486','-o',str(out/'quant')])
-salmon=json.load(open(out/'quant/aux_info/meta_info.json'));assert salmon['num_processed']==int(s['read_count'])
+if stage in['quantify','align']:
+    cache=json.load(open(out/'raw_preparation.json'));paths=cache['paths'];transfers=cache['transfers'];raw=cache['raw']
+else:
+    assert s['library_layout']=='PAIRED';paths=[];transfers=[]
+    try:
+        if os.environ.get('RAW_SOURCE')=='sra':raise RuntimeError('Full-quality SRA selected; ENA transport failed in prior attempt')
+        for i,(u,size,md5)in enumerate(zip(s['fastq_ftp'].split(';'),s['fastq_bytes'].split(';'),s['fastq_md5'].split(';'))):
+            p=pathlib.Path(f'{acc}_{i+1}.fastq.gz');url='https://'+u.removeprefix('ftp://')
+            download(url,p,size,md5,max_seconds=1600);paths.append(str(p));transfers.append(dict(url=url,md5=md5,bytes=int(size),sha256=digest(p)))
+        assert len(paths)==2
+    except Exception as exc:
+        print('SRA_SOURCE',str(exc),flush=True)
+        for p in pathlib.Path('.').glob(acc+'*.fastq.gz'):p.unlink()
+        paths=[];transfers=[];url=f'https://sra-pub-run-odp.s3.amazonaws.com/sra/{acc}/{acc}'
+        with urllib.request.urlopen(urllib.request.Request(url,method='HEAD'),timeout=60)as h:expected=int(h.headers['Content-Length'])
+        archive=download(url,acc+'.sra',size=expected,max_seconds=2100);sha=digest(archive);run(['vdb-validate',str(archive)])
+        reads=pathlib.Path('raw')/acc;reads.mkdir(parents=True,exist_ok=True)
+        with open(out/'fastq_dump.log','w')as log:run(['fastq-dump','--gzip','--split-files','--skip-technical','-O',str(reads),str(archive)],stdout=log,stderr=subprocess.STDOUT)
+        paths=[str(reads/(acc+f'_{i}.fastq.gz'))for i in [1,2]];assert all(pathlib.Path(x).is_file()for x in paths)
+        assert len(list(reads.glob('*.fastq.gz')))==2
+        transfers=[dict(source='full-quality normalized SRA, not SRA Lite',url=url,archive_bytes=expected,archive_sha256=sha,vdb_validate='passed',generated_fastq_sha256={p:digest(p)for p in paths})];archive.unlink()
+    run(['fastp','-i',paths[0],'-I',paths[1],'--disable_adapter_trimming','--disable_quality_filtering','--disable_length_filtering','--thread','4','--json',str(out/'fastp.json'),'--html',str(out/'fastp.html')])
+    q=json.load(open(out/'fastp.json'));raw=q['summary']['before_filtering'];assert raw['total_reads']==2*int(s['read_count']),(raw,s)
+    assert raw['total_bases']==int(s['base_count']),(raw,s)
+    save(dict(paths=paths,transfers=transfers,raw=raw),out/'raw_preparation.json')
+    save(transfers,out/'transfers.json')
+if stage=='prepare':
+    print('RAW_PREPARATION_COMPLETE',sid,raw['total_reads'],'reads',flush=True);sys.exit(0)
+if stage!='align':
+    run(['salmon','quant','-i','reference/index','-l','A','-1',paths[0],'-2',paths[1],'-p','4','--validateMappings','--seqBias','--gcBias','--numBootstraps','50','-o',str(out/'quant')])
+    salmon=json.load(open(out/'quant/aux_info/meta_info.json'));assert salmon['num_processed']==int(s['read_count'])
+else:
+    salmon=json.load(open(out/'quant/aux_info/meta_info.json'))
+if stage=='quantify':
+    save(dict(sample=sid,raw_pairs=int(s['read_count']),mapping=salmon['percent_mapped'],complete=True),out/'quantification_complete.json')
+    print('QUANTIFICATION_COMPLETE',sid,salmon['percent_mapped'],flush=True);sys.exit(0)
 archive=download('https://genome-idx.s3.amazonaws.com/hisat/grch38_genome.tar.gz','hisat.tar.gz',max_seconds=2100)
 hisat_sha=digest(archive);run(['tar','-xzf',str(archive)]);archive.unlink();index=next(pathlib.Path('.').glob('grch38*/genome.1.ht2')).as_posix().removesuffix('.1.ht2')
 names=subprocess.check_output(['hisat2-inspect','-n',index],text=True).splitlines();assert '9'in names or'chr9'in names
