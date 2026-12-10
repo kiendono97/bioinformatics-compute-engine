@@ -1,0 +1,49 @@
+name: Codex GSE35468 complete independent analysis
+on:
+  push:
+    branches: [analysis/codex-eight-geo-20261210]
+    paths: ['.github/workflows/codex-eight-gse35468-final-analysis.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: codex-eight-GSE35468-final-analysis-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==1.26.4 pandas==2.2.3 scipy==1.13.1 statsmodels==0.14.4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48504688431
+          name: codex-reference-diagnostic-48504688431
+          path: reference
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48502527251
+          pattern: codex-eight-GSE35468-48502527251-GSM*
+          path: source
+      - name: Assemble only complete sample artifacts with provenance
+        run: python analysis/codex_eight_recovery_20261210/assemble_samples.py GSE35468
+      - name: Independent QC effects correlations and sensitivity
+        run: python -u analysis/codex_eight_recovery_20261210/analyze_final.py GSE35468 2>&1 | tee analysis.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-eight-GSE35468-${{ github.run_id }}-final-report
+          path: |
+            report/
+            count_report/
+            analysis.log
+            count_model.log
+          retention-days: 90
