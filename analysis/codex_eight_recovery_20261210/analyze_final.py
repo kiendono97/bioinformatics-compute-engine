@@ -35,6 +35,23 @@ for item in qcs:
  gc_rate=sum(x['gc_content']*x['total_bases'] for x in metrics)/bases if bases else np.nan,
  declared_layout=raw.get('declared_layout',raw['layout']),archive_layout_mismatch=raw.get('archive_layout_mismatch',False),
  single_end_fragment_distribution=raw.get('single_end_fragment_distribution',''))
+# Audit actual encoded quality profiles; preserve encoded rates without overstating instrument quality.
+quality_audits=[]
+for item in qcs:
+ folder=next(pathlib.Path('samples').glob('**/'+item['gsm']+'/qc.json')).parent;issues=[];profiles=[]
+ for fp in folder.glob('*.fastp.json'):
+  fq=json.load(open(fp));summary=fq['summary']['before_filtering']
+  for name in ['read1_before_filtering','read2_before_filtering']:
+   if name not in fq:continue
+   curve=fq[name]['quality_curves']['mean'];low=min(curve);high=max(curve)
+   profiles.append(dict(file=fp.name,read=name,mean_quality_min=low,mean_quality_max=high))
+   if high>50:issues.append('encoded mean quality exceeds expected Illumina range; encoding unresolved')
+   if abs(low-30)<1e-4 and abs(high-30)<1e-4 and summary['q30_rate']>.999999:issues.append('near-uniform Q30 profile; empirical base quality is not recoverable from these values')
+ item['encoded_q20_rate']=item['q20_rate'];item['encoded_q30_rate']=item['q30_rate']
+ item['quality_scores_interpretable']=not issues;item['quality_score_status']='; '.join(sorted(set(issues))) or 'no encoding anomaly detected by this audit'
+ if issues:item['q20_rate']=item['q30_rate']=np.nan
+ quality_audits.append(dict(gsm=item['gsm'],issues=sorted(set(issues)),profiles=profiles,note='Encoding/shape audit is not proof of instrument calibration. Uniform values do not by themselves identify SRA Lite.'))
+save(quality_audits,out/'quality_encoding_audit.json')
 d=pd.DataFrame(rows);assert len(d)>0,'No sample quantifications available'
 if a=='GSE76647':d['cell_group']=d['group']+'_'+d['treatment']
 d.to_csv(out/'expression_TPM_estimated_counts.csv',index=False);pd.concat(tx).to_csv(out/'GSN_transcripts.csv',index=False)
@@ -146,7 +163,7 @@ for _,idx in e.groupby('contrast').groups.items():
  ix=[i for i in idx if np.isfinite(e.loc[i,'p'])]
  if ix:e.loc[ix,'BH_FDR']=multipletests(e.loc[ix,'p'],method='fdr_bh')[1]
 e.to_csv(out/'effects_and_usage.csv',index=False);pd.DataFrame(sens).to_csv(out/'leave_one_donor_out_effects.csv',index=False)
-limits=['TPM models are exploratory, not negative-binomial count DE or proof of transcriptional causation. Counts are Salmon estimated fragment counts.','Strict protein matching retains alternate protein/coding/noncoding transcripts as unclassified. RNA expression does not establish secretion or protein concentration.','No raw TPM pooled between studies. Salmon full-transcriptome index has no genome decoys; low mapping and isoform ambiguity require caution.','FDR families: all 30 candidate/isoform tests within subset and method; effects across reported features within contrast.','Spearman CI uses seeded 1000-resample percentile bootstrap; Pearson and partial CI use Fisher approximation.','No automatic outlier removal; QC flags accompany all primary estimates. PCA/outlier distances use only the reported candidate, isoform and marker feature panel, not a genome-wide matrix.','Unknown donor identity prevents donor-level population claims and leave-one-donor-out. Replicate labels are not donor labels.']
+limits=['TPM models are exploratory, not negative-binomial count DE or proof of transcriptional causation. Counts are Salmon estimated fragment counts.','Strict protein matching retains alternate protein/coding/noncoding transcripts as unclassified. RNA expression does not establish secretion or protein concentration.','No raw TPM pooled between studies. Salmon full-transcriptome index has no genome decoys; low mapping and isoform ambiguity require caution.','FDR families: all 30 candidate/isoform tests within subset and method; effects across reported features within contrast.','Spearman CI uses seeded 1000-resample percentile bootstrap; Pearson and partial CI use Fisher approximation.','Encoded Q20/Q30 are kept separately; uninterpretable high or uniform quality profiles are flagged and valid-rate fields left missing. No automatic outlier removal; QC flags accompany all primary estimates. PCA/outlier distances use only the reported candidate, isoform and marker feature panel, not a genome-wide matrix.','Unknown donor identity prevents donor-level population claims and leave-one-donor-out. Replicate labels are not donor labels.']
 if a=='GSE201094':limits+=['Only 3 donor pairs. Paired t CI/p values are fragile; across-condition correlations and LODO descriptive. Usage uses log2 isoform odds with .1 pseudocount, not dedicated DTU.']
 if a=='GSE228631':limits+=['Pooled neonatal cells; experimental replicate is not a named donor. Partial correlations adjust categorical treatment/time group, minimum residual df 5.']
 if a=='GSE76647':limits+=['Partial correlations adjust the four group-by-FOXC1-treatment cell groups, including their interaction; minimum residual df 5.']
