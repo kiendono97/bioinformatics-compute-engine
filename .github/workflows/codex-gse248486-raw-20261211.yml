@@ -1,0 +1,107 @@
+name: Codex GSE248486 raw P0 P1 P2 validation
+on:
+  push:
+    branches: [analysis/codex-gse248486-raw-p0-p1-p2-20261211]
+    paths: ['analysis/codex_gse248486_raw_20261211/**', '.github/workflows/codex-gse248486-raw-20261211.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: codex-gse248486-raw-20261211-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y salmon
+          salmon --version
+          df -h .
+      - name: Audit exact proteins and generate promoter/junction targets
+        run: /usr/bin/python3 -u analysis/codex_gse248486_raw_20261211/reference.py 2>&1 | tee reference.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-gse248486-reference-${{ github.run_id }}
+          path: |
+            reference/
+            reference.log
+          retention-days: 90
+  reads:
+    needs: reference
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        sample: [GSM7915839, GSM7915840, GSM7915841, GSM7915842, GSM7915843, GSM7915844]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare ephemeral runner space and tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update -qq
+          sudo apt-get install -y salmon hisat2 fastp sra-toolkit python3-pysam
+          df -h .
+      - uses: actions/download-artifact@v4
+        with:
+          name: codex-gse248486-reference-${{ github.run_id }}
+          path: reference_download
+      - run: |
+          mv reference_download/reference reference
+          test -f reference/index/versionInfo.json
+      - name: All paired reads, sample QC, transcript estimates and genome junctions
+        run: /usr/bin/python3 -u analysis/codex_gse248486_raw_20261211/quantify.py ${{ matrix.sample }} 2>&1 | tee sample.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-gse248486-${{ matrix.sample }}-${{ github.run_id }}
+          path: |
+            samples/
+            sample.log
+          retention-days: 90
+  statistics:
+    needs: reads
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y r-base r-bioc-tximport r-bioc-deseq2 r-cran-jsonlite python3-numpy python3-pandas python3-matplotlib
+      - uses: actions/download-artifact@v4
+        with:
+          name: codex-gse248486-reference-${{ github.run_id }}
+          path: reference_download
+      - run: mv reference_download/reference reference
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: codex-gse248486-GSM*-${{ github.run_id }}
+          path: collected
+      - name: Assemble complete samples by explicit identity
+        run: |
+          mkdir -p samples
+          for p in collected/*/samples/GSM*; do cp -a "$p" samples/; done
+          test "$(find samples -name qc.json | wc -l)" -eq 6
+      - name: Predeclared RNA and genome-wide junction models
+        run: Rscript analysis/codex_gse248486_raw_20261211/analyze.R 2>&1 | tee statistical.log
+        shell: bash -e -o pipefail {0}
+      - name: QC, evidence tables, figures and interpretation boundaries
+        run: /usr/bin/python3 -u analysis/codex_gse248486_raw_20261211/summarize.py 2>&1 | tee report.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-gse248486-final-${{ github.run_id }}
+          path: |
+            report/
+            statistical.log
+            report.log
+          retention-days: 90
