@@ -1,5 +1,5 @@
 """Public-data transfers and provenance; never execute metadata as code."""
-import hashlib,json,pathlib,subprocess,time,urllib.request
+import hashlib,json,pathlib,subprocess,time,urllib.request,shutil
 ROOT=pathlib.Path(__file__).resolve().parents[1]/'codex_eight_geo_20261210'
 CANDIDATES='ZNF750 KLF4 AHR SRF YBX1 YBX3 BACH1 NME2 EHF ZNF302'.split()
 MARKERS='KRT14 KRT10 IVL FLG LOR'.split()
@@ -10,7 +10,10 @@ def run(args,**kw):
 def download(url,path):
  path=pathlib.Path(path);path.parent.mkdir(parents=True,exist_ok=True);url=url.replace('ftp://','https://')
  resume=any(url.lower().split('?')[0].endswith(x) for x in ('.gz','.bw','.bigwig','.tar'))
- for attempt in range(12):
+ if resume and shutil.which('aria2c'):
+  run(['aria2c','--continue=true','--max-connection-per-server=2','--split=2','--min-split-size=16M','--file-allocation=none','--max-tries=100','--retry-wait=5','--timeout=45','--connect-timeout=30','--auto-file-renaming=false','--allow-overwrite=true','--summary-interval=60','--dir='+str(path.parent),'--out='+path.name,url])
+  return path
+ for attempt in range(120):
   if not resume:path.unlink(missing_ok=True)
   cmd=['curl','-fLsS','--connect-timeout','30','--max-time','1800','--speed-time','45','--speed-limit','100']
   if resume and path.exists() and path.stat().st_size:cmd+=['--continue-at','-']
