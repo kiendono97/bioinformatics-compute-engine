@@ -9,6 +9,7 @@ names(files) <- basename(dirname(dirname(files)))
 stopifnot(!anyDuplicated(names(files)),setequal(names(files),metadata$gsm))
 files <- files[metadata$gsm];rownames(metadata) <- metadata$gsm
 map <- unlist(fromJSON('reference/genes.json'),use.names=TRUE);cls <- read.delim('reference/classification.tsv',header=FALSE,stringsAsFactors=FALSE)
+map[map=='LORICRIN'] <- 'LOR' # NCBI Gene 4014 alias; match requested marker output label.
 map[cls$V1] <- cls$V2
 tx2gene <- data.frame(TXNAME=names(map),GENEID=unname(map))
 txi <- tximport(files,type='salmon',tx2gene=tx2gene,countsFromAbundance='no',dropInfReps=TRUE)

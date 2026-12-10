@@ -6,7 +6,12 @@ from statsmodels.stats.multitest import multipletests
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'codex_eight_geo_20261210'))
 from common import *
 a=sys.argv[1];out=pathlib.Path('report');out.mkdir(exist_ok=True);cfg=config(a)
-genes=json.load(open('reference/genes.json'));cls=dict(l.strip().split('\t') for l in open('reference/classification.tsv'))
+raw_genes=json.load(open('reference/genes.json'))
+aliases={'LORICRIN':'LOR'} # NCBI Gene 4014 / HGNC:6663; GENCODE v47 ENST00000368742.4.
+genes={t:aliases.get(g,g) for t,g in raw_genes.items()}
+required=set(CANDIDATES+MARKERS+['FOXC1','GSN']);assert required<=set(genes.values()),'Requested feature absent from annotation: '+str(required-set(genes.values()))
+save(dict(aliases=aliases,source='https://www.ncbi.nlm.nih.gov/gene/4014/',requested_features={g:[t for t,x in genes.items() if x==g] for g in sorted(required)},note='A missing symbol is an error, never silently reported as zero. LORICRIN retains requested output label LOR.'),out/'gene_annotation_audit.json')
+cls=dict(l.strip().split('\t') for l in open('reference/classification.tsv'))
 rows=[];qcs=[];missing=[];tx=[]
 for s in cfg['samples']:
  matches=list(pathlib.Path('samples').glob('**/'+s['gsm']+'/quant/quant.sf'))
@@ -121,7 +126,7 @@ elif a=='GSE76647':
  for treatment in d.treatment.unique():contrast(treatment+'_differentiation',d[d.treatment==treatment],'basal','diff')
 elif a=='GSE110014':
  for frac in d.fraction.unique():contrast(frac+'_YBX1_KD',d[d.fraction==frac],'control','YBX1_KD',field='treatment',infer=False)
-e=pd.DataFrame(effects);e['BH_FDR']=np.nan
+e=pd.DataFrame(effects,columns=['contrast','feature','reference','test','n_reference','n_test','paired','effect','scale','ci_low','ci_high','p','df','inference']);e['BH_FDR']=np.nan
 for _,idx in e.groupby('contrast').groups.items():
  ix=[i for i in idx if np.isfinite(e.loc[i,'p'])]
  if ix:e.loc[ix,'BH_FDR']=multipletests(e.loc[ix,'p'],method='fdr_bh')[1]
