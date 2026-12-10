@@ -1,0 +1,95 @@
+name: Codex GSE76647 full-genome junction validation
+on:
+  push:
+    branches: [analysis/codex-eight-geo-20261210]
+    paths: ['.github/workflows/codex-eight-gse76647-junction-validation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: codex-eight-GSE76647-junction-validation-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48495391150
+          name: codex-eight-GSE76647-48495391150-reference
+          path: .
+      - name: Retain only audited annotation and verified sample manifest
+        run: |
+          mkdir -p junction_input/reference junction_input/metadata
+          cp reference/junctions.json reference/classification.tsv reference/audit.json junction_input/reference/
+          cp metadata/runs.json metadata/curated.json metadata/verification.json junction_input/metadata/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codex-eight-GSE76647-junction-input-${{ github.run_id }}
+          path: junction_input/
+          retention-days: 90
+  junctions:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        gsm: ["GSM2031982", "GSM2031983", "GSM2031984", "GSM2031985", "GSM2031986", "GSM2031987", "GSM2031988", "GSM2031989", "GSM2031990", "GSM2031991"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Free unused software on disposable runner
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y hisat2 aria2 seqkit
+          python -m pip install pysam==0.23.3
+          hisat2 --version
+          seqkit version
+      - uses: actions/download-artifact@v4
+        with:
+          name: codex-eight-GSE76647-junction-input-${{ github.run_id }}
+          path: .
+      - name: Whole archived library aligned against GRCh38 and split reads counted
+        run: python -u analysis/codex_eight_recovery_20261210/junctions_fasta.py GSE76647 ${{ matrix.gsm }} 2>&1 | tee junctions.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-eight-GSE76647-junctions-${{ github.run_id }}-${{ matrix.gsm }}
+          path: |
+            junction_sample/
+            junctions.log
+          retention-days: 90
+  collect:
+    if: ${{ always() && needs.prepare.result == 'success' }}
+    needs: [prepare, junctions]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: codex-eight-GSE76647-junctions-${{ github.run_id }}-GSM*
+          path: samples
+      - name: Verify ten samples and aggregate actual junction evidence
+        run: python -u analysis/codex_eight_recovery_20261210/aggregate_junctions.py GSE76647 2>&1 | tee junction_aggregate.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-eight-GSE76647-junctions-${{ github.run_id }}-report
+          path: |
+            report/
+            junction_aggregate.log
+          retention-days: 90
