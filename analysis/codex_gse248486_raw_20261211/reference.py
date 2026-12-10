@@ -31,7 +31,8 @@ for line in gzip.open(p/'annotation.gtf.gz','rt'):
     if line.startswith('#'):continue
     a=line.rstrip().split('\t')
     if a[2]!='exon':continue
-    attrs=dict(re.findall(r'(\w+) "([^"]+)"',a[8]));t=attrs['transcript_id'];e=(a[0].removeprefix('chr'),int(a[3])-1,int(a[4]),a[6]);n=int(attrs.get('exon_number','0'))
+    attrs=dict(re.findall(r'(\w+) "([^"]+)"',a[8]));t=attrs['transcript_id'];e=(a[0].removeprefix('chr'),int(a[3])-1,int(a[4]),a[6])
+    match=re.search(r'\bexon_number\s+"?([0-9]+)"?',a[8]);assert match is not None,(t,a[8]);n=int(match.group(1))
     if t in previous:
         prev,pn=previous[t]
         assert abs(n-pn)==1,(t,n,pn)
