@@ -1,5 +1,5 @@
 """Study-local exploratory expression models. Never pool raw TPM across studies."""
-import sys,json,pathlib,itertools
+import sys,json,pathlib,itertools,os
 import numpy as np,pandas as pd
 from scipy import stats
 from statsmodels.stats.multitest import multipletests
@@ -47,6 +47,7 @@ for item in qcs:
    profiles.append(dict(file=fp.name,read=name,mean_quality_min=low,mean_quality_max=high))
    if high>50:issues.append('encoded mean quality exceeds expected Illumina range; encoding unresolved')
    if abs(low-30)<1e-4 and abs(high-30)<1e-4 and summary['q30_rate']>.999999:issues.append('near-uniform Q30 profile; empirical base quality is not recoverable from these values')
+ if not profiles:issues.append('per-cycle quality profile unavailable')
  item['encoded_q20_rate']=item['q20_rate'];item['encoded_q30_rate']=item['q30_rate']
  item['quality_scores_interpretable']=not issues;item['quality_score_status']='; '.join(sorted(set(issues))) or 'no encoding anomaly detected by this audit'
  if issues:item['q20_rate']=item['q30_rate']=np.nan
@@ -164,13 +165,13 @@ for _,idx in e.groupby('contrast').groups.items():
  if ix:e.loc[ix,'BH_FDR']=multipletests(e.loc[ix,'p'],method='fdr_bh')[1]
 e.to_csv(out/'effects_and_usage.csv',index=False);pd.DataFrame(sens).to_csv(out/'leave_one_donor_out_effects.csv',index=False)
 limits=['TPM models are exploratory, not negative-binomial count DE or proof of transcriptional causation. Counts are Salmon estimated fragment counts.','Strict protein matching retains alternate protein/coding/noncoding transcripts as unclassified. RNA expression does not establish secretion or protein concentration.','No raw TPM pooled between studies. Salmon full-transcriptome index has no genome decoys; low mapping and isoform ambiguity require caution.','FDR families: all 30 candidate/isoform tests within subset and method; effects across reported features within contrast.','Spearman CI uses seeded 1000-resample percentile bootstrap; Pearson and partial CI use Fisher approximation.','Encoded Q20/Q30 are kept separately; uninterpretable high or uniform quality profiles are flagged and valid-rate fields left missing. No automatic outlier removal; QC flags accompany all primary estimates. PCA/outlier distances use only the reported candidate, isoform and marker feature panel, not a genome-wide matrix.','Unknown donor identity prevents donor-level population claims and leave-one-donor-out. Replicate labels are not donor labels.']
-if a=='GSE201094':limits+=['Only 3 donor pairs. Paired t CI/p values are fragile; across-condition correlations and LODO descriptive. Usage uses log2 isoform odds with .1 pseudocount, not dedicated DTU.']
+if a=='GSE201094':limits+=['Effective single-read archive: original paired FASTQs are listed, but public normalized SRA lacks usable mate association. Estimated counts and junction counts use archived read identifiers; both original ends may count separately.','Only 3 donor pairs. Paired t CI/p values are fragile; across-condition correlations and LODO descriptive. Usage uses log2 isoform odds with .1 pseudocount, not dedicated DTU.']
 if a=='GSE228631':limits+=['Pooled neonatal cells; experimental replicate is not a named donor. Partial correlations adjust categorical treatment/time group, minimum residual df 5.']
-if a=='GSE76647':limits+=['Partial correlations adjust the four group-by-FOXC1-treatment cell groups, including their interaction; minimum residual df 5.']
+if a=='GSE76647':limits+=['Deposited BAM-derived sequences may already be aligned/preprocessed and do not establish completeness of the original raw library. Short reads and unresolved encoded qualities limit isoform certainty. Shuffled FASTA input is used for sequence-based Salmon inference.','Partial correlations adjust the four group-by-FOXC1-treatment cell groups, including their interaction; minimum residual df 5.']
 if a=='GSE110014':limits+=['One total-RNA library per condition, two polysome libraries; all perturbation effects descriptive, no translational-efficiency significance.']
 if a in ['GSE73305','GSE35468']:limits+=['One library per timepoint; timepoints do not supply biological replication. No inferential p values or confidence intervals.']
-junction_missing=[s['gsm'] for s in cfg['samples'] if a=='GSE201094' and not list(pathlib.Path('samples').glob('**/'+s['gsm']+'/junction_read_support.json'))]
-status=dict(junction_missing=junction_missing,accession=a,expected=len(cfg['samples']),observed=len(d),missing=missing,low_mapping_samples=qc.loc[qc.low_mapping,'gsm'].tolist(),status='complete' if not missing else 'partial',limitations=limits)
+junction_missing=[s['gsm'] for s in cfg['samples'] if (a=='GSE201094' or os.environ.get('REQUIRE_JUNCTIONS')=='true') and not list(pathlib.Path('samples').glob('**/'+s['gsm']+'/junction_read_support.json'))]
+status=dict(junction_missing=junction_missing,accession=a,expected=len(cfg['samples']),observed=len(d),missing=missing,low_mapping_samples=qc.loc[qc.low_mapping,'gsm'].tolist(),status='complete' if not missing and not junction_missing else 'partial',limitations=limits)
 save(status,out/'status.json')
 (out/'BAO_CAO_VI.md').write_text(f'# {a}\n\nĐã định lượng {len(d)}/{len(cfg["samples"])} mẫu. Trạng thái: {status["status"]}.\n\nCác bảng expression, QC, effects, correlations và độ nhạy kèm theo là kết quả thực của từng nghiên cứu. Cần đọc cột inference và QC trước khi diễn giải.\n\n'+ '\n'.join('- '+l for l in limits)+'\n')
 print(json.dumps(status),flush=True)

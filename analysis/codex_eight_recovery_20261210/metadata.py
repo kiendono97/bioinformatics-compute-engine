@@ -6,6 +6,12 @@ soft=gzip.decompress(f.read_bytes()).decode();live={b.splitlines()[0]:b for b in
 rows=[]
 for s in cfg['samples']:
  b=live[s['gsm']];assert '!Sample_title = '+s['title']+'\n' in b
+ assert '!Sample_organism_ch1 = Homo sapiens\n' in b
+ live_characteristics={}
+ for value in re.findall(r'^!Sample_characteristics_ch1 = (.*)$',b,re.M):
+  if ':' in value:
+   key,val=value.split(':',1);live_characteristics[key.strip()]=val.strip()
+ for key,val in s['characteristics'].items():assert live_characteristics.get(key)==val,(s['gsm'],'changed GEO characteristic',key,val,live_characteristics.get(key))
  assert set(re.findall(r'SRX\d+',b))==set(s['srx'])
  assert '!Sample_library_strategy = '+s['assay']+'\n' in b
  if s['assay']!='RNA-Seq':continue

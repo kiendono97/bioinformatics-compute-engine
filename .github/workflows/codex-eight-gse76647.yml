@@ -2,7 +2,7 @@ name: Codex independent GSE76647
 on:
   push:
     branches: [analysis/codex-eight-geo-20261210]
-    paths: ['analysis/codex_eight_geo_20261210/**', '.github/workflows/codex-eight-gse76647.yml']
+    paths: ['.github/workflows/codex-eight-gse76647.yml', 'analysis/codex_eight_geo_20261210/GSE76647.json']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,13 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: sudo apt-get update -qq && sudo apt-get install -y salmon
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48448412089
-          name: gsn-isoform-aggregate
-          path: prior
+      - run: sudo apt-get update -qq && sudo apt-get install -y salmon aria2
       - name: Verify live GEO and ENA sample identities
         run: python -u analysis/codex_eight_recovery_20261210/metadata.py GSE76647 2>&1 | tee metadata.log
         shell: bash -e -o pipefail {0}
@@ -39,11 +33,12 @@ jobs:
           path: |
             reference/
             metadata/
-            prior/
             metadata.log
             reference.log
           retention-days: 30
   quantify:
+    env:
+      SALMON_BOOTSTRAPS: '0'
     needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 330
@@ -61,7 +56,7 @@ jobs:
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y salmon fastp hisat2
+          sudo apt-get install -y salmon fastp hisat2 aria2 sra-toolkit pigz seqkit
           python -m pip install pysam==0.23.3
           salmon --version
           fastp --version
@@ -72,7 +67,12 @@ jobs:
           name: codex-eight-GSE76647-${{ github.run_id }}-reference
           path: .
       - name: Full FASTQ QC, Salmon and applicable split reads
-        run: python -u analysis/codex_eight_recovery_20261210/quantify.py GSE76647 ${{ matrix.gsm }} 2>&1 | tee quantify.log
+        run: python -u analysis/codex_eight_recovery_20261210/quantify_bam_derived.py GSE76647 ${{ matrix.gsm }} 2>&1 | tee quantify.log
+        shell: bash -e -o pipefail {0}
+      - name: Whole-genome junction validation of archived sequences
+        run: |
+          python -u analysis/codex_eight_recovery_20261210/junctions_fasta.py GSE76647 ${{ matrix.gsm }} 2>&1 | tee junctions.log
+          cp -R junction_sample/${{ matrix.gsm }}/. sample/${{ matrix.gsm }}/
         shell: bash -e -o pipefail {0}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -83,10 +83,12 @@ jobs:
             quantify.log
           retention-days: 30
   analyze:
+    env:
+      REQUIRE_JUNCTIONS: 'true'
     if: ${{ always() && needs.prepare.result == 'success' }}
     needs: [prepare, quantify]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -102,7 +104,14 @@ jobs:
           pattern: codex-eight-GSE76647-${{ github.run_id }}-GSM*
           path: samples
       - name: Independent study statistics and limitations
-        run: python -u analysis/codex_eight_geo_20261210/analyze.py GSE76647 2>&1 | tee analysis.log
+        run: python -u analysis/codex_eight_recovery_20261210/analyze_final.py GSE76647 2>&1 | tee analysis.log
+        shell: bash -e -o pipefail {0}
+      - name: Count-model packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends r-base r-bioc-tximport r-bioc-deseq2 r-cran-jsonlite
+      - name: Replicated count models with tximport transcript-length offsets
+        run: Rscript analysis/codex_eight_recovery_20261210/count_models.R GSE76647 2>&1 | tee count_model.log
         shell: bash -e -o pipefail {0}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -110,5 +119,7 @@ jobs:
           name: codex-eight-GSE76647-${{ github.run_id }}-report
           path: |
             report/
+            count_report/
+            count_model.log
             analysis.log
           retention-days: 30

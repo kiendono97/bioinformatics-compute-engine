@@ -2,7 +2,7 @@ name: Codex independent GSE84662
 on:
   push:
     branches: [analysis/codex-eight-geo-20261210]
-    paths: ['analysis/codex_eight_geo_20261210/**', '.github/workflows/codex-eight-gse84662.yml']
+    paths: ['.github/workflows/codex-eight-gse84662.yml', 'analysis/codex_eight_geo_20261210/GSE84662.json']
   workflow_dispatch:
 permissions:
   contents: read

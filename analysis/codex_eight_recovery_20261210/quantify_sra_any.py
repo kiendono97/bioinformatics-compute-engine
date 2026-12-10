@@ -55,6 +55,6 @@ if a=='GSE201094' or os.environ.get('RUN_JUNCTIONS')=='true':
       if key in keys and i>0 and i+1<len(cig) and min(anchor(cig[i-1]),anchor(cig[i+1]))>=8:support[key].add(read.query_name)
      if op in (0,2,3,7,8):pos+=n
   assert proc.wait()==0,'HISAT2 failed'
- save([dict(**x,unique_fragments=len(support[(x['chrom'],x['start'],x['end'])]),minimum_anchor=8,nh=1,mapq_min=20) for x in targets],out/'junction_read_support.json')
+ save([dict(**x,unique_fragments=len(support[(x['chrom'],x['start'],x['end'])]),unique_read_names=len(support[(x['chrom'],x['start'],x['end'])]),count_unit='unique_query_pair_names' if paired else 'unique_archived_single_read_names',minimum_anchor=8,nh=1,mapq_min=20) for x in targets],out/'junction_read_support.json')
 else:save(dict(status='not_run',reason='Full genome split-read alignment prioritized for paired GSE201094; Salmon estimates alone do not validate junctions'),out/'junction_status.json')
 print('COMPLETE',a,gsm,meta['percent_mapped'],flush=True)

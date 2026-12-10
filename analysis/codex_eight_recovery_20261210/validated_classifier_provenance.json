@@ -1,0 +1,18 @@
+{
+  "method": "Exact full protein equality to NP_937895.1 / NP_000168.1; every other GSN transcript remains unclassified",
+  "classification_sha256": "e8db33ad800e46dacf15152e815755d00e23924b8d841f1257715130e0090806",
+  "previous_run": 48448412089,
+  "previous_artifact": 16354578998,
+  "fresh_reference_run": 48495845107,
+  "diagnostic_run": 48504688431,
+  "diagnostic_artifact": 16382331778,
+  "prior_identical": true,
+  "reference": "GENCODE v47 GRCh38",
+  "source_checksums": {
+    "transcripts.fa.gz": "cffa0e4c05569bc7741f8c2f9cf3147ae4962151173ab5ee45abc07c52659060",
+    "pc_translations.fa.gz": "7599db960a59e6bada98ff4676c1243d5b0d66b6f40c9c2cc6cc3314cc4588cc",
+    "annotation.gtf.gz": "df11938c66d2b39f8ebbdb5f1720919321f9cf9d58f02b019753f6a24ca3db24",
+    "NP_937895.1": "38fd1fae1eb0bc8db5a3484b94762c34d110c62d0243612789049c78fedc7b7a",
+    "NP_000168.1": "5c3e84672086ac0b39145f27682307378efef12e7768247390df30a7918fce9c"
+  }
+}

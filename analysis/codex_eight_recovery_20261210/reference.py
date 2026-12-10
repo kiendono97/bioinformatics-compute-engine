@@ -23,10 +23,11 @@ for h,s in fasta(p/'pc_translations.fa.gz'):
   protein[t]=dict(length=len(s),sha256=hashlib.sha256(s.encode()).hexdigest())
   cls[t]=next((k for k,v in refs.items() if s==v),'unclassified')
 assert set(ISO)<=set(cls.values()),cls
-prior=dict(l.strip().split('\t') for l in open('prior/classification.tsv'))
+prior_path=pathlib.Path(__file__).with_name('validated_classification.tsv')
+prior=dict(l.strip().split('\t') for l in open(prior_path))
 assert prior==cls,{'previous':prior,'current':cls}
 (p/'classification.tsv').write_text(''.join(f'{t}\t{k}\n' for t,k in sorted(cls.items())))
-save(genes,p/'genes.json');save(dict(method='exact full protein sequence equality only; alternate proteins/noncoding retained unclassified',reference='GENCODE v47 GRCh38',checksums=files,classification=cls,protein=protein,prior_run=48448412089,prior_identical=True),p/'audit.json')
+save(genes,p/'genes.json');save(dict(method='exact full protein sequence equality only; alternate proteins/noncoding retained unclassified',reference='GENCODE v47 GRCh38',checksums=files,classification=cls,protein=protein,prior_run=48448412089,prior_identical=True,versioned_classifier_sha256=digest(prior_path)),p/'audit.json')
 exons={};tss={};junctions={}
 for l in gzip.open(p/'annotation.gtf.gz','rt'):
  if l.startswith('#'):continue
