@@ -28,7 +28,7 @@ for r in runs:
   aws_url='https://sra-pub-run-odp.s3.amazonaws.com/sra/'+r['run_accession']+'/'+r['run_accession']
   head=urllib.request.urlopen(urllib.request.Request(aws_url,method='HEAD'),timeout=60)
   expected_bytes=int(head.headers['Content-Length']);sra=pathlib.Path(r['run_accession']+'.sra')
-  download(aws_url,sra);assert sra.stat().st_size==expected_bytes
+  download(aws_url,sra,expected_bytes=expected_bytes);assert sra.stat().st_size==expected_bytes
   sha=digest(sra);run(['vdb-validate',str(sra)])
   f=pathlib.Path(r['run_accession']+'.fq.gz')
   with open(f,'wb') as dest,open(out/(r['run_accession']+'_fastq_dump.log'),'w') as err:
@@ -40,8 +40,8 @@ for r in runs:
  left.append(paths[0])
  if paired:right.append(paths[1])
  qc=out/(r['run_accession']+'.fastp.json')
- cmd=['fastp','-i',paths[0],'-o','/dev/null','--disable_adapter_trimming','--disable_quality_filtering','--disable_length_filtering','--dont_eval_duplication','--thread','2','--json',str(qc),'--html',str(qc.with_suffix('.html'))]
- if paired:cmd+=['-I',paths[1],'-O','/dev/null']
+ cmd=['fastp','-i',paths[0],'--disable_adapter_trimming','--disable_quality_filtering','--disable_length_filtering','--dont_eval_duplication','--thread','2','--json',str(qc),'--html',str(qc.with_suffix('.html'))]
+ if paired:cmd+=['-I',paths[1]]
  run(cmd);q=json.load(open(qc));assert q['summary']['before_filtering']['total_reads']==int(r['read_count']),'Incomplete or unexpected read count';assert q['summary']['before_filtering']['total_bases']==int(r['base_count']),'Unexpected base count';qcs.append(q['summary']['before_filtering']);mean_lengths.append(q['summary']['before_filtering']['read1_mean_length'])
 cmd=['salmon','quant','-i','reference/index','-l','A','-p',str(min(4,os.cpu_count() or 2)),'--validateMappings','--seqBias','--gcBias','--numBootstraps','20','-o',str(out/'quant')]
 if paired:cmd+=['-1',','.join(left),'-2',','.join(right)]

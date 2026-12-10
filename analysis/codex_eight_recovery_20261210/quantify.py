@@ -23,14 +23,14 @@ for r in runs:
  assert sum(int(sizes[i]) for i in chosen)<shutil.disk_usage('.').free-3*1024**3,'insufficient disk for complete sample'
  paths=[]
  for i in chosen:
-  f=pathlib.Path(f'{r["run_accession"]}_{i}.fq.gz');download('https://'+urls[i].removeprefix('ftp://'),f)
+  f=pathlib.Path(f'{r["run_accession"]}_{i}.fq.gz');download('https://'+urls[i].removeprefix('ftp://'),f,expected_bytes=int(sizes[i]),expected_md5=md5[i])
   assert f.stat().st_size==int(sizes[i]);assert digest(f,'md5')==md5[i]
   paths.append(str(f));transfers.append(dict(run=r['run_accession'],url=urls[i],md5=md5[i],bytes=int(sizes[i])))
  left.append(paths[0])
  if paired:right.append(paths[1])
  qc=out/(r['run_accession']+'.fastp.json')
- cmd=['fastp','-i',paths[0],'-o','/dev/null','--disable_adapter_trimming','--disable_quality_filtering','--disable_length_filtering','--dont_eval_duplication','--thread','2','--json',str(qc),'--html',str(qc.with_suffix('.html'))]
- if paired:cmd+=['-I',paths[1],'-O','/dev/null']
+ cmd=['fastp','-i',paths[0],'--disable_adapter_trimming','--disable_quality_filtering','--disable_length_filtering','--dont_eval_duplication','--thread','2','--json',str(qc),'--html',str(qc.with_suffix('.html'))]
+ if paired:cmd+=['-I',paths[1]]
  run(cmd);q=json.load(open(qc));qcs.append(q['summary']['before_filtering']);mean_lengths.append(q['summary']['before_filtering']['read1_mean_length'])
 cmd=['salmon','quant','-i','reference/index','-l','A','-p','2','--validateMappings','--seqBias','--gcBias','--numBootstraps','20','-o',str(out/'quant')]
 if paired:cmd+=['-1',','.join(left),'-2',','.join(right)]

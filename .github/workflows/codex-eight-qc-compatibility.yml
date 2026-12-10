@@ -1,0 +1,32 @@
+name: Codex FASTQ QC compatibility check
+on:
+  push:
+    branches: [analysis/codex-eight-geo-20261210]
+    paths: ['.github/workflows/codex-eight-qc-compatibility.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y fastp
+      - name: Verify report-only QC preserves paired input
+        run: |
+          python - <<'PYCODE'
+          import pathlib,subprocess,json,hashlib
+          def sha(p):return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
+          for mate in [1,2]:
+              pathlib.Path(f'synthetic_R{mate}.fq').write_text(''.join(f'@synthetic_{i}/{mate}\n'+('ACGT'*20)+'\n+\n'+('I'*80)+'\n' for i in range(100)))
+          before=[sha('synthetic_R1.fq'),sha('synthetic_R2.fq')]
+          subprocess.run(['fastp','-i','synthetic_R1.fq','-I','synthetic_R2.fq','--disable_adapter_trimming','--disable_quality_filtering','--disable_length_filtering','--dont_eval_duplication','--thread','2','--json','synthetic_qc.json','--html','synthetic_qc.html'],check=True)
+          q=json.load(open('synthetic_qc.json'));assert q['summary']['before_filtering']['total_reads']==200
+          assert before==[sha('synthetic_R1.fq'),sha('synthetic_R2.fq')]
+          print('PASS: report-only paired QC; 200 synthetic reads; inputs unchanged. This is not GEO biological data.')
+          PYCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-qc-synthetic-compatibility-${{ github.run_id }}
+          path: synthetic_qc.*
