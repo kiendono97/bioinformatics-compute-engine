@@ -42,7 +42,7 @@ for r in runs:
 for i,path in enumerate(left):
  acc=runs[i]['run_accession'];fa=pathlib.Path(acc+'.fa');shuffled=pathlib.Path(acc+'.shuffled.fa')
  run(['seqkit','fq2fa','--threads','4',path,'-o',str(fa)])
- run(['seqkit','shuffle','--threads','4','--two-pass','--update-faidx','--rand-seed','20261210',str(fa),'-o',str(shuffled)])
+ run(['seqkit','shuffle','--threads','4','--two-pass','--rand-seed','20261210',str(fa),'-o',str(shuffled)])
  table=subprocess.check_output(['seqkit','stats','--tabular',str(shuffled)],text=True)
  row=next(csv.DictReader(table.splitlines(),delimiter='\t'))
  n=int(row['num_seqs'].replace(',',''));bases=int(row['sum_len'].replace(',',''))
