@@ -5,7 +5,14 @@ a,gsm=sys.argv[1:];s=next(s for s in config(a)['samples'] if s['gsm']==gsm)
 out=pathlib.Path('sample')/gsm;out.mkdir(parents=True,exist_ok=True)
 runs=[r for r in json.load(open('metadata/runs.json')) if r['gsm']==gsm];assert runs
 layouts={r['library_layout'] for r in runs};assert len(layouts)==1
-paired=layouts=={'PAIRED'};left=[];right=[];qcs=[];transfers=[];mean_lengths=[]
+paired=layouts=={'PAIRED'};declared_layout=next(iter(layouts));archive_layout_mismatch=False
+if paired and all(len(r['fastq_ftp'].split(';'))==1 for r in runs):
+ for r in runs:
+  f=download('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=sra&id='+r['run_accession']+'&rettype=runinfo&retmode=text',out/(r['run_accession']+'_SRA_runinfo.csv'))
+  rr=list(csv.DictReader(f.read_text().splitlines()));assert len(rr)==1 and rr[0]['Experiment']==r['experiment_accession'] and rr[0]['LibraryStrategy']=='RNA-Seq'
+  assert int(rr[0]['spots_with_mates'])==0,'Cannot assume single-end: SRA reports mates'
+ paired=False;archive_layout_mismatch=True
+left=[];right=[];qcs=[];transfers=[];mean_lengths=[]
 for r in runs:
  urls=r['fastq_ftp'].split(';');md5=r['fastq_md5'].split(';');sizes=r['fastq_bytes'].split(';')
  # ENA may provide an additional orphan file: select named mate files, preserve manifest.
@@ -29,7 +36,7 @@ cmd=['salmon','quant','-i','reference/index','-l','A','-p','2','--validateMappin
 if paired:cmd+=['-1',','.join(left),'-2',','.join(right)]
 else:cmd+=['-r',','.join(left),'--fldMean','200','--fldSD','80']
 run(cmd)
-meta=json.load(open(out/'quant/aux_info/meta_info.json'));qc=dict(gsm=gsm,layout=next(iter(layouts)),salmon=meta,raw_qc=qcs,mean_read1_length=mean_lengths,low_mapping=meta['percent_mapped']<50,low_depth=meta['num_processed']<1000000,reference='GENCODE v47 full transcriptome without genome decoys',single_end_fragment_distribution='assumed mean=200 sd=80; isoform uncertainty' if not paired else 'estimated by Salmon')
+meta=json.load(open(out/'quant/aux_info/meta_info.json'));qc=dict(gsm=gsm,layout='PAIRED' if paired else 'SINGLE',declared_layout=declared_layout,archive_layout_mismatch=archive_layout_mismatch,salmon=meta,raw_qc=qcs,mean_read1_length=mean_lengths,low_mapping=meta['percent_mapped']<50,low_depth=meta['num_processed']<1000000,reference='GENCODE v47 full transcriptome without genome decoys',single_end_fragment_distribution='assumed mean=200 sd=80; isoform uncertainty' if not paired else 'estimated by Salmon')
 save(qc,out/'qc.json');save(transfers,out/'transfers.json');save(s,out/'metadata.json')
 # Read-level support: full genome HISAT2 alignment for the paired primary dataset.
 # Annotation-only junction files are never called read-level evidence.
