@@ -26,6 +26,15 @@ for s in cfg['samples']:
  assert np.isclose(sum(rec[i+'_TPM'] for i in ISO),rec['GSN_TPM'])
  rows.append(rec);qc=json.load(open(f.parent.parent/'qc.json'));meta=qc['salmon']
  qcs.append(dict(gsm=s['gsm'],percent_mapped=meta['percent_mapped'],num_processed=meta['num_processed'],num_mapped=meta['num_mapped'],library_types=str(meta.get('library_types')),low_mapping=qc['low_mapping'],low_depth=qc['low_depth'],layout=qc['layout'],GSN_TPM=rec['GSN_TPM']))
+# Keep report-level QC self-contained; full fastp JSON/HTML remain in sample artifacts.
+for item in qcs:
+ f=next(pathlib.Path('samples').glob('**/'+item['gsm']+'/qc.json'));raw=json.load(open(f));metrics=raw.get('raw_qc',[])
+ bases=sum(x['total_bases'] for x in metrics)
+ item.update(raw_reads=sum(x['total_reads'] for x in metrics) if metrics else np.nan,raw_bases=bases if metrics else np.nan,
+ q20_rate=sum(x['q20_bases'] for x in metrics)/bases if bases else np.nan,q30_rate=sum(x['q30_bases'] for x in metrics)/bases if bases else np.nan,
+ gc_rate=sum(x['gc_content']*x['total_bases'] for x in metrics)/bases if bases else np.nan,
+ declared_layout=raw.get('declared_layout',raw['layout']),archive_layout_mismatch=raw.get('archive_layout_mismatch',False),
+ single_end_fragment_distribution=raw.get('single_end_fragment_distribution',''))
 d=pd.DataFrame(rows);assert len(d)>0,'No sample quantifications available'
 if a=='GSE76647':d['cell_group']=d['group']+'_'+d['treatment']
 d.to_csv(out/'expression_TPM_estimated_counts.csv',index=False);pd.concat(tx).to_csv(out/'GSN_transcripts.csv',index=False)
@@ -100,13 +109,19 @@ def contrast(label,z,ref,test,field='group',paired=False,infer=True):
    if infer and n>=3:
     se=delta.std(ddof=1)/np.sqrt(n);lo,hi=effect+np.array([-1,1])*stats.t.ppf(.975,df)*se;p=stats.ttest_1samp(delta,0).pvalue
    for donor in m.donor:
-    sens.append(dict(contrast=label,feature=feature,omitted_donor=donor,effect=delta[m.donor!=donor].mean(),inference='descriptive'))
+    sens.append(dict(contrast=label,feature=feature,omitted_donor=donor,effect=delta[m.donor!=donor].mean(),n_pairs=len(m)-1,paired=True,inference='descriptive'))
   else:
    x=xx.value.values;y=yy.value.values;effect=y.mean()-x.mean();df=np.nan
    if infer and min(len(x),len(y))>=2:
     vx=x.var(ddof=1)/len(x);vy=y.var(ddof=1)/len(y);se=np.sqrt(vx+vy)
     if se>0:
      df=(vx+vy)**2/(vx*vx/(len(x)-1)+vy*vy/(len(y)-1));lo,hi=effect+np.array([-1,1])*stats.t.ppf(.975,df)*se;p=stats.ttest_ind(y,x,equal_var=False).pvalue
+  if not paired:
+   known=[v for v in zz.donor.unique() if v]
+   if len(known)>=3:
+    for donor in known:
+     xr=xx.loc[xx.donor!=donor,'value'];yt=yy.loc[yy.donor!=donor,'value']
+     if len(xr) and len(yt):sens.append(dict(contrast=label,feature=feature,omitted_donor=donor,effect=yt.mean()-xr.mean(),n_reference=len(xr),n_test=len(yt),paired=False,inference='descriptive'))
   effects.append(dict(contrast=label,feature=feature,reference=ref,test=test,n_reference=len(xx),n_test=len(yy),paired=paired,effect=effect,scale=scale,ci_low=lo,ci_high=hi,p=p,df=df,inference='exploratory sample-level model' if np.isfinite(p) else 'descriptive'))
 if a=='GSE201094':contrast('diff_vs_basal',d,'basal','diff',paired=True)
 elif a in ['GSE73305','GSE35468']:
