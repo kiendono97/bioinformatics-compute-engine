@@ -1,0 +1,46 @@
+name: GSN QC and TF discovery
+on:
+  push:
+    branches: [analysis/znf750-klf4-gsn-20261210]
+    paths: ['.github/workflows/gsn-next.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [qc, tf, junction]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48391287350
+          pattern: salmon-*
+          path: samples
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48349080127
+          pattern: salmon-SRR319272[24]
+          path: samples
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48448412089
+          name: gsn-isoform-aggregate
+          path: aggregate
+      - uses: actions/checkout@v4
+      - name: Run analysis
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          pip install numpy pandas scipy statsmodels
+          python analysis/gsn_isoform/next.py "$MODE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gsn-${{ matrix.mode }}
+          path: out/
