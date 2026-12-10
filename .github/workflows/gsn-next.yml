@@ -14,6 +14,7 @@ jobs:
       matrix:
         mode: [qc, tf, junction]
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -32,12 +33,13 @@ jobs:
           run-id: 48448412089
           name: gsn-isoform-aggregate
           path: aggregate
-      - uses: actions/checkout@v4
       - name: Run analysis
         env:
           MODE: ${{ matrix.mode }}
         run: |
-          pip install numpy pandas scipy statsmodels
+          python -m pip install numpy pandas scipy statsmodels
+          test -f aggregate/classification.tsv
+          find samples -name quant.sf | wc -l
           python analysis/gsn_isoform/next.py "$MODE"
       - uses: actions/upload-artifact@v4
         if: always()
