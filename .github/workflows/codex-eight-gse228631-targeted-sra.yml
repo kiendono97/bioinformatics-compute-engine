@@ -1,0 +1,56 @@
+name: Codex GSE228631 targeted SRA repair
+on:
+  push:
+    branches: [analysis/codex-eight-geo-20261210]
+    paths: ['.github/workflows/codex-eight-gse228631-targeted-sra.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: codex-eight-GSE228631-targeted-sra-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  quantify:
+    env:
+      SALMON_BOOTSTRAPS: '0'
+      RUN_JUNCTIONS: 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        gsm: [GSM7134162]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Free unused software on disposable runner
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y salmon fastp hisat2 aria2 sra-toolkit pigz
+          python -m pip install pysam==0.23.3
+          salmon --version
+          fastp --version
+          hisat2 --version
+          df -h .
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48494781735
+          name: codex-eight-GSE228631-48494781735-reference
+          path: .
+      - name: Full FASTQ QC, Salmon and applicable split reads
+        run: python -u analysis/codex_eight_recovery_20261210/quantify_sra_any.py GSE228631 ${{ matrix.gsm }} 2>&1 | tee quantify.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-eight-GSE228631-${{ github.run_id }}-${{ matrix.gsm }}
+          path: |
+            sample/
+            quantify.log
+          retention-days: 30
