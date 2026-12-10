@@ -16,6 +16,12 @@ jobs:
           run-id: 48391287350
           pattern: salmon-*
           path: samples
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48349080127
+          pattern: salmon-SRR319272[24]
+          path: samples
       - name: Fetch annotation
         run: |
           curl -fL --retry 5 https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_47/gencode.v47.pc_translations.fa.gz -o proteins.gz
@@ -61,7 +67,7 @@ jobs:
                   t=r['Name'];k=cls.get(t,genes.get(t))
                   if k in sums:sums[k]+=float(r['TPM'])
               rows.append(dict(run=run,**sums))
-          assert rows
+          assert len(rows)==20 and len({r['run'] for r in rows})==20, len(rows)
           with open('out/tpm.csv','w') as f:
               w=csv.DictWriter(f,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)
           for r in rows:print(r)
