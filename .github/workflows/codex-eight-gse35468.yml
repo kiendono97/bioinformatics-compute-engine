@@ -30,7 +30,7 @@ jobs:
         run: python -u analysis/codex_eight_recovery_20261210/metadata.py GSE35468 2>&1 | tee metadata.log
         shell: bash -e -o pipefail {0}
       - name: Audit protein classification and build full transcriptome index
-        run: python -u analysis/codex_eight_geo_20261210/reference.py 2>&1 | tee reference.log
+        run: python -u analysis/codex_eight_recovery_20261210/reference.py 2>&1 | tee reference.log
         shell: bash -e -o pipefail {0}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -72,7 +72,7 @@ jobs:
           name: codex-eight-GSE35468-${{ github.run_id }}-reference
           path: .
       - name: Full FASTQ QC, Salmon and applicable split reads
-        run: python -u analysis/codex_eight_geo_20261210/quantify.py GSE35468 ${{ matrix.gsm }} 2>&1 | tee quantify.log
+        run: python -u analysis/codex_eight_recovery_20261210/quantify.py GSE35468 ${{ matrix.gsm }} 2>&1 | tee quantify.log
         shell: bash -e -o pipefail {0}
       - uses: actions/upload-artifact@v4
         if: always()

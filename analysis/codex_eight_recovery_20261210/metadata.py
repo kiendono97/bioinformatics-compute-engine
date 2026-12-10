@@ -1,5 +1,4 @@
 import sys,gzip,re,csv,urllib.parse,pathlib
-sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'codex_eight_geo_20261210'))
 from common import *
 a=sys.argv[1];cfg=config(a);p=pathlib.Path('metadata');p.mkdir(exist_ok=True)
 f=download(f'https://ftp.ncbi.nlm.nih.gov/geo/series/{a[:-3]}nnn/{a}/soft/{a}_family.soft.gz',p/'family.soft.gz')
