@@ -61,28 +61,8 @@ jobs:
             supp_gencode47_report/
           retention-days: 30
 
-  refseq_hg19_reference:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Salmon for RefSeq GRCh37.p13 whole-transcriptome indexing
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y salmon
-      - name: Build audited native NCBI RefSeq GRCh37.p13 (hg19) reference and deduplicated Salmon index
-        run: /usr/bin/python3 -u analysis/gemini_gse248486_refseq_hg19_20261211/build_refseq_hg19_reference.py 2>&1 | tee refseq_reference.log
-        shell: bash -e -o pipefail {0}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gemini-gse248486-refseq-hg19-ref-${{ github.run_id }}
-          path: |
-            reference/
-            refseq_reference.log
-          retention-days: 30
-
   reads_refseq_hg19:
-    needs: [compatibility_and_supplemental_gencode47, refseq_hg19_reference]
+    needs: compatibility_and_supplemental_gencode47
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     strategy:
@@ -98,14 +78,18 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y salmon hisat2 fastp sra-toolkit pigz python3-pysam
           df -h .
-      - uses: actions/download-artifact@v4
+      - name: Reuse audited native RefSeq GRCh37.p13 (hg19) reference artifact from run 48713478577 (ID 16487011434)
+        uses: actions/download-artifact@v4
         with:
-          name: gemini-gse248486-refseq-hg19-ref-${{ github.run_id }}
+          github-token: ${{ github.token }}
+          run-id: 48713478577
+          name: gemini-gse248486-refseq-hg19-ref-48713478577
           path: ref_dl
       - run: |
           mv ref_dl/reference reference
           test -f reference/index/versionInfo.json
           test -f reference/known_splicesites_hg19.tsv
+          test -f reference/refseq_reference_audit.json
       - name: Stage 1 - Full-quality SRA validation, extraction and QC-only fastp
         run: /usr/bin/python3 -u analysis/gemini_gse248486_refseq_hg19_20261211/quantify_refseq_hg19.py ${{ matrix.sample }} prepare 2>&1 | tee prepare.log
         shell: bash -e -o pipefail {0}
@@ -132,7 +116,7 @@ jobs:
           retention-days: 30
 
   statistics_refseq_hg19:
-    needs: [refseq_hg19_reference, reads_refseq_hg19]
+    needs: reads_refseq_hg19
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -141,9 +125,12 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y r-base r-bioc-tximport r-bioc-deseq2 r-cran-jsonlite r-cran-ggplot2 python3-numpy python3-pandas python3-matplotlib
-      - uses: actions/download-artifact@v4
+      - name: Reuse audited native RefSeq GRCh37.p13 (hg19) reference artifact from run 48713478577 (ID 16487011434)
+        uses: actions/download-artifact@v4
         with:
-          name: gemini-gse248486-refseq-hg19-ref-${{ github.run_id }}
+          github-token: ${{ github.token }}
+          run-id: 48713478577
+          name: gemini-gse248486-refseq-hg19-ref-48713478577
           path: ref_dl
       - run: mv ref_dl/reference reference
       - uses: actions/download-artifact@v4

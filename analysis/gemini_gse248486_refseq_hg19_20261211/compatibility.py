@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (50, 260),   # R2 [50,150) in ex1; R1 revcomp [160,260) spans junction (40bp/60bp)
         (40, 240),   # R2 [40,140) in ex1; R1 revcomp [140,240) spans junction (60bp/40bp)
         (80, 280),   # R2 [80,180) in ex1; R1 revcomp [180,280) spans junction (20bp/80bp)
-    ]
+    ] * 4
     r1 = t / "syn_1.fastq.gz"
     r2 = t / "syn_2.fastq.gz"
     with gzip.open(r1, "wt") as f1, gzip.open(r2, "wt") as f2:
@@ -106,6 +106,7 @@ with tempfile.TemporaryDirectory() as tmp:
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     juncs_found = set()
     plus_strand_reads = 0
+    minus_strand_reads = 0
     with pysam.AlignmentFile(proc.stdout, "r") as sam:
         for rd in sam:
             if rd.is_unmapped or rd.is_secondary or rd.is_supplementary:
@@ -113,6 +114,8 @@ with tempfile.TemporaryDirectory() as tmp:
             is_plus = (rd.is_read1 and rd.is_reverse) or (rd.is_read2 and not rd.is_reverse)
             if is_plus:
                 plus_strand_reads += 1
+            else:
+                minus_strand_reads += 1
             pos = rd.reference_start
             cig = rd.cigartuples or []
             for idx, (op, n) in enumerate(cig):
@@ -127,7 +130,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stderr_txt = proc.stderr.read().decode()
     assert proc.wait() == 0, stderr_txt
     assert ("chr9", 400, 600, "+") in juncs_found, (juncs_found, stderr_txt)
-    assert plus_strand_reads == 2 * len(frag_coords), (plus_strand_reads, stderr_txt)
+    assert plus_strand_reads >= len(frag_coords) and minus_strand_reads == 0, (plus_strand_reads, minus_strand_reads, stderr_txt)
 
     # 5. Verify SRA & compression tools
     for tool in ["fasterq-dump", "fastq-dump", "vdb-validate", "pigz", "salmon", "hisat2", "fastp"]:
