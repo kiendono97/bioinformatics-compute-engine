@@ -1,0 +1,184 @@
+name: Gemini GSE248486 native RefSeq hg19 and GENCODE47 supplemental
+
+on:
+  push:
+    branches: [analysis/gemini-gse248486-refseq-hg19-20261211]
+    paths:
+      - 'analysis/gemini_gse248486_refseq_hg19_20261211/**'
+      - '.github/workflows/gemini-gse248486-refseq-hg19-20261211.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: gemini-gse248486-refseq-hg19-20261211-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  compatibility_and_supplemental_gencode47:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install preflight and R statistical tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fastp salmon hisat2 sra-toolkit pigz python3-pysam r-base r-bioc-tximport r-bioc-deseq2 r-cran-jsonlite
+      - name: Non-biological compatibility gate (fastp QC-only, Salmon, hisat2-inspect-s, HISAT2 RF splice recovery)
+        run: /usr/bin/python3 -u analysis/gemini_gse248486_refseq_hg19_20261211/compatibility.py 2>&1 | tee compatibility.log
+        shell: bash -e -o pipefail {0}
+      - name: Download completed Codex GRCh38/GENCODE47 reference (run 48612358493)
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48612358493
+          name: codex-gse248486-reference-48612358493
+          path: supp_ref_dl
+      - name: Download completed Codex GRCh38/GENCODE47 quant artifacts (run 48628926285)
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48628926285
+          pattern: codex-gse248486-quant-GSM*-48628926285
+          path: supp_quant_dl
+      - name: Assemble completed supplemental GENCODE47 samples and run DESeq2 + 50-bootstrap allocation
+        run: |
+          mv supp_ref_dl/reference supp_reference
+          mkdir -p supp_samples
+          for p in supp_quant_dl/*/GSM* supp_quant_dl/*/samples/GSM*; do [ -d "$p" ] && cp -a "$p" supp_samples/; done
+          test "$(find supp_samples -name quantification_complete.json | wc -l)" -eq 6
+          Rscript analysis/gemini_gse248486_refseq_hg19_20261211/supplemental_gencode47.R 2>&1 | tee supp_gencode47.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gemini-gse248486-supp-gencode47-${{ github.run_id }}
+          path: |
+            compatibility.log
+            supp_gencode47.log
+            supp_gencode47_report/
+          retention-days: 30
+
+  refseq_hg19_reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Salmon for RefSeq GRCh37.p13 whole-transcriptome indexing
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y salmon
+      - name: Build audited native NCBI RefSeq GRCh37.p13 (hg19) reference and deduplicated Salmon index
+        run: /usr/bin/python3 -u analysis/gemini_gse248486_refseq_hg19_20261211/build_refseq_hg19_reference.py 2>&1 | tee refseq_reference.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gemini-gse248486-refseq-hg19-ref-${{ github.run_id }}
+          path: |
+            reference/
+            refseq_reference.log
+          retention-days: 30
+
+  reads_refseq_hg19:
+    needs: [compatibility_and_supplemental_gencode47, refseq_hg19_reference]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        sample: [GSM7915839, GSM7915840, GSM7915841, GSM7915842, GSM7915843, GSM7915844]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free ephemeral disk space and install bioinfo toolchain
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
+          sudo apt-get update -qq
+          sudo apt-get install -y salmon hisat2 fastp sra-toolkit pigz python3-pysam
+          df -h .
+      - uses: actions/download-artifact@v4
+        with:
+          name: gemini-gse248486-refseq-hg19-ref-${{ github.run_id }}
+          path: ref_dl
+      - run: |
+          mv ref_dl/reference reference
+          test -f reference/index/versionInfo.json
+          test -f reference/known_splicesites_hg19.tsv
+      - name: Stage 1 - Full-quality SRA validation, extraction and QC-only fastp
+        run: /usr/bin/python3 -u analysis/gemini_gse248486_refseq_hg19_20261211/quantify_refseq_hg19.py ${{ matrix.sample }} prepare 2>&1 | tee prepare.log
+        shell: bash -e -o pipefail {0}
+      - name: Stage 2 - Whole-transcriptome RefSeq GRCh37.p13 Salmon quantification (50 bootstraps)
+        run: /usr/bin/python3 -u analysis/gemini_gse248486_refseq_hg19_20261211/quantify_refseq_hg19.py ${{ matrix.sample }} quantify 2>&1 | tee quantification.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gemini-gse248486-refseq-quant-${{ matrix.sample }}-${{ github.run_id }}
+          path: samples/
+          retention-days: 30
+      - name: Stage 3 - Full-genome hg19 HISAT2 RF alignment and read-level evidence
+        run: /usr/bin/python3 -u analysis/gemini_gse248486_refseq_hg19_20261211/quantify_refseq_hg19.py ${{ matrix.sample }} align 2>&1 | tee alignment.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gemini-gse248486-refseq-sample-${{ matrix.sample }}-${{ github.run_id }}
+          path: |
+            samples/
+            prepare.log
+            quantification.log
+            alignment.log
+          retention-days: 30
+
+  statistics_refseq_hg19:
+    needs: [refseq_hg19_reference, reads_refseq_hg19]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install R Bioconductor and Python analysis stack
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y r-base r-bioc-tximport r-bioc-deseq2 r-cran-jsonlite r-cran-ggplot2 python3-numpy python3-pandas python3-matplotlib
+      - uses: actions/download-artifact@v4
+        with:
+          name: gemini-gse248486-refseq-hg19-ref-${{ github.run_id }}
+          path: ref_dl
+      - run: mv ref_dl/reference reference
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gemini-gse248486-refseq-sample-GSM*-${{ github.run_id }}
+          path: collected
+      - name: Assemble all 6 verified complete sample directories
+        run: |
+          mkdir -p samples
+          for p in collected/*/samples/GSM* collected/*/GSM*; do [ -d "$p" ] && cp -a "$p" samples/; done
+          test "$(find samples -name qc.json | wc -l)" -eq 6
+      - name: Primary RefSeq hg19 RNA & genome-wide splice-junction DESeq2 models
+        run: Rscript analysis/gemini_gse248486_refseq_hg19_20261211/analyze_refseq_hg19.R 2>&1 | tee statistical.log
+        shell: bash -e -o pipefail {0}
+      - name: 50-bootstrap within-library Salmon allocation uncertainty
+        run: Rscript analysis/gemini_gse248486_refseq_hg19_20261211/bootstrap_allocation_refseq.R 2>&1 | tee bootstrap_allocation.log
+        shell: bash -e -o pipefail {0}
+      - name: RefSeq hg19 joint paired-query junction signatures
+        run: /usr/bin/python3 -u analysis/gemini_gse248486_refseq_hg19_20261211/joint_signatures_refseq.py 2>&1 | tee joint_signatures.log
+        shell: bash -e -o pipefail {0}
+      - name: Separate joint-signature DESeq2 background model
+        run: Rscript analysis/gemini_gse248486_refseq_hg19_20261211/signature_model_refseq.R 2>&1 | tee signature_model.log
+        shell: bash -e -o pipefail {0}
+      - name: Compile QC, TPM/count summaries, plots and SHA256 manifest
+        run: /usr/bin/python3 -u analysis/gemini_gse248486_refseq_hg19_20261211/summarize_refseq.py 2>&1 | tee summary.log
+        shell: bash -e -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gemini-gse248486-refseq-hg19-final-${{ github.run_id }}
+          path: |
+            report/
+            statistical.log
+            bootstrap_allocation.log
+            joint_signatures.log
+            signature_model.log
+            summary.log
+          retention-days: 30
