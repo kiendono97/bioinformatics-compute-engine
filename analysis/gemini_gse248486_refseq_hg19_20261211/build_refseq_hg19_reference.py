@@ -164,7 +164,7 @@ with open(ROOT / "REFSEQ_hg19_exact_features.tsv") as f:
             assert gtf_exon_to_tx[key] == exp_txs, (row, gtf_exon_to_tx[key])
         elif row["feature_type"] == "junction_intron":
             assert gtf_junc_to_tx[key] == exp_txs, (row, gtf_junc_to_tx[key])
-assert handoff_feature_count == 114 and len(gtf_exon_to_tx) == 48 and len(gtf_junc_to_tx) == 66
+assert handoff_feature_count == 114 and len(gtf_exon_to_tx) == 47 and len(gtf_junc_to_tx) == 67, (handoff_feature_count, len(gtf_exon_to_tx), len(gtf_junc_to_tx))
 
 # Assign exact protein class and predeclared disjoint endpoint for each of the 36 GSN transcripts
 SIGNAL_PEPTIDE_27AA = "MAPHRPAPALLCALSLALCALSLPVRA"

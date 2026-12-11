@@ -65,6 +65,17 @@ def digest(path, algorithm="sha256"):
 def download(url, path, size=None, md5=None, sha256=None, max_seconds=2100):
     p = pathlib.Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
+    if p.exists() and (size is not None or md5 is not None or sha256 is not None):
+        already_ok = True
+        if size is not None:
+            already_ok = already_ok and (p.stat().st_size == int(size))
+        if md5 is not None:
+            already_ok = already_ok and (digest(p, "md5") == md5)
+        if sha256 is not None:
+            already_ok = already_ok and (digest(p, "sha256") == sha256)
+        if already_ok:
+            print("CACHE_HIT", str(p), flush=True)
+            return p
     start = time.monotonic()
     for attempt in range(8):
         print("DOWNLOAD", url, "attempt", attempt + 1, flush=True)

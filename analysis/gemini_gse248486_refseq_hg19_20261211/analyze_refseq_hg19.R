@@ -218,7 +218,7 @@ jt <- merge(
 )
 jt <- merge(jt, jr, by = "junction_id", all.x = TRUE, sort = FALSE)
 jt$passed_count_filter <- jt$junction_id %in% rownames(jm_mat)[keep_j]
-jt$FDR_GSN_66_junction_family <- p.adjust(jt$pvalue, method = "BH", n = nrow(jt))
+jt$FDR_GSN_67_junction_family <- p.adjust(jt$pvalue, method = "BH", n = nrow(jt))
 jt$junction_tested_universe_n <- sum(keep_j)
 write.csv(jt, "report/GSN_junction_effects.csv", row.names = FALSE)
 write.csv(data.frame(sample = meta$sample_alias, condition = meta$condition, gene_median_ratio_size_factor = sf), "report/junction_normalization.csv", row.names = FALSE)
