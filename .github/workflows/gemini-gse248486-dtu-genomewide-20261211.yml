@@ -1,0 +1,113 @@
+name: Gemini GSE248486 Genome-Wide DTU (RefSeq hg19 + hg19 Junction Clusters + GENCODE47 Supp)
+
+on:
+  push:
+    branches: [analysis/gemini-gse248486-refseq-hg19-20261211]
+    paths:
+      - 'analysis/gemini_gse248486_dtu_20261211/**'
+      - '.github/workflows/gemini-gse248486-dtu-genomewide-20261211.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: gemini-gse248486-dtu-genomewide-20261211-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dtu_genomewide_refseq_hg19_and_supp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Bioconductor DTU & Python stack (precompiled Ubuntu 24.04 apt)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y \
+            r-base r-bioc-tximport r-bioc-drimseq r-bioc-dexseq r-bioc-saturn \
+            r-bioc-edger r-bioc-limma r-bioc-biocparallel r-cran-jsonlite r-cran-locfdr \
+            python3-numpy python3-matplotlib
+
+      - name: Download audited native RefSeq hg19 reference (run 48713478577)
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48713478577
+          name: gemini-gse248486-refseq-hg19-ref-48713478577
+          path: ref_dl
+
+      - name: Download 6 completed RefSeq hg19 Salmon 50-bootstrap quantifications (run 48714545243)
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48714545243
+          pattern: gemini-gse248486-refseq-quant-GSM*-48714545243
+          path: quant_dl
+
+      - name: Download completed RefSeq hg19 final report (run 48714545243, for hg19 junction matrix)
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48714545243
+          name: gemini-gse248486-refseq-hg19-final-48714545243
+          path: prior_final
+
+      - name: Download completed Codex GRCh38/GENCODE47 reference (run 48612358493)
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48612358493
+          name: codex-gse248486-reference-48612358493
+          path: supp_ref_dl
+
+      - name: Download 6 completed Codex GRCh38/GENCODE47 quantifications (run 48628926285)
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48628926285
+          pattern: codex-gse248486-quant-GSM*-48628926285
+          path: supp_quant_dl
+
+      - name: Assemble verified input directories (zero FASTQ redownload)
+        run: |
+          mv ref_dl/reference reference
+          mkdir -p samples
+          for p in quant_dl/*/samples/GSM* quant_dl/*/GSM*; do [ -d "$p" ] && cp -a "$p" samples/; done
+          test "$(find samples -name quant.sf | wc -l)" -eq 6
+          test -f prior_final/report/genome_junction_count_matrix.csv.gz
+          mv supp_ref_dl/reference supp_reference
+          mkdir -p supp_samples
+          for p in supp_quant_dl/*/samples/GSM* supp_quant_dl/*/GSM*; do [ -d "$p" ] && cp -a "$p" supp_samples/; done
+          test "$(find supp_samples -name quant.sf | wc -l)" -eq 6
+        shell: bash -e -o pipefail {0}
+
+      - name: Stage 1 - Primary RefSeq hg19 genome-wide DTU (satuRn + DEXSeq + edgeR + 50-bootstrap propagation)
+        run: Rscript analysis/gemini_gse248486_dtu_20261211/dtu_refseq_hg19_genomewide.R 2>&1 | tee dtu_refseq_hg19.log
+        shell: bash -e -o pipefail {0}
+
+      - name: Stage 2 - Genome-wide hg19 splice-junction acceptor/donor cluster DTU (ZERO Salmon EM)
+        run: Rscript analysis/gemini_gse248486_dtu_20261211/dtu_hg19_junction_clusters.R 2>&1 | tee dtu_hg19_junctions.log
+        shell: bash -e -o pipefail {0}
+
+      - name: Stage 3 - Supplemental GRCh38/GENCODE v47 genome-wide DTU cross-check
+        run: Rscript analysis/gemini_gse248486_dtu_20261211/dtu_supplemental_gencode47.R 2>&1 | tee dtu_supp_gencode47.log
+        shell: bash -e -o pipefail {0}
+
+      - name: Stage 4 - Summary plots & SHA256 manifest
+        run: /usr/bin/python3 -u analysis/gemini_gse248486_dtu_20261211/summarize_dtu.py 2>&1 | tee dtu_summary.log
+        shell: bash -e -o pipefail {0}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gemini-gse248486-dtu-genomewide-${{ github.run_id }}
+          path: |
+            dtu_report/
+            dtu_refseq_hg19.log
+            dtu_hg19_junctions.log
+            dtu_supp_gencode47.log
+            dtu_summary.log
+          retention-days: 30
