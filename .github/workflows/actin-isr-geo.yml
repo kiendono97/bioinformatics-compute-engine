@@ -1,0 +1,60 @@
+name: Public GEO actin and stress response screening
+on:
+  push:
+    branches: [analysis/actin-isr-geo-20261212]
+    paths: ['scripts/actin_isr_geo.R', '.github/workflows/actin-isr-geo.yml', 'scripts/actin_isr_summary.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  geo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        accession: [GSE18115, GSE69800, GSE248013, GSE36588, GSE305928, GSE273599, GSE273600, GSE273601, GSE78028, GSE275775]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install R and Bioconductor
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends r-base-core r-bioc-geoquery r-bioc-limma r-bioc-edger r-cran-statmod
+      - name: Run accession-specific screening
+        env:
+          GEO: ${{ matrix.accession }}
+        run: |
+          mkdir -p results/actin_isr/"$GEO"
+          set -o pipefail
+          Rscript scripts/actin_isr_geo.R "$GEO" 2>&1 | tee results/actin_isr/"$GEO"/run.log
+      - name: Upload results and blocker records
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: actin-isr-${{ matrix.accession }}-${{ github.run_id }}
+          path: results/actin_isr/${{ matrix.accession }}/
+          retention-days: 7
+          if-no-files-found: warn
+  summary:
+    needs: geo
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: actin-isr-GSE*-${{ github.run_id }}
+          path: collected
+      - name: Aggregate validated contrasts and coverage
+        run: python scripts/actin_isr_summary.py collected summary
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: actin-isr-summary-${{ github.run_id }}
+          path: summary/
+          retention-days: 7
