@@ -19,6 +19,7 @@ fitout <- function(x,meta,group,contrast,block=NULL,counts=FALSE){
   stopifnot(ncol(x)==nrow(meta),length(group)==ncol(x),!anyNA(group))
   group<-factor(group); design<-model.matrix(~0+group);colnames(design)<-levels(group)
   if(!is.null(block)){block<-factor(block);if(nlevels(block)>1){design<-cbind(design,model.matrix(~block)[,-1,drop=FALSE]);if(qr(design)$rank<ncol(design))stop("Non-estimable blocking design")}}
+  colnames(design)<-make.names(colnames(design),unique=TRUE)
   if(counts){stopifnot(all(x>=0),all(abs(x-round(x))<1e-6));y<-DGEList(x);keep<-filterByExpr(y,design=design);y<-calcNormFactors(y[keep,,keep.lib.sizes=FALSE]); v<-voom(y,design,plot=FALSE); expr<-v$E; fit<-lmFit(v,design)}
   else {expr<-x;fit<-lmFit(x,design)}
   cmat<-makeContrasts(contrasts=unname(contrast),levels=design); colnames(cmat)<-names(contrast)
@@ -38,7 +39,7 @@ fitout <- function(x,meta,group,contrast,block=NULL,counts=FALSE){
   writecsv(data.frame(sample=colnames(expr),t(expr[intersect(targets,rownames(expr)),,drop=FALSE]),check.names=FALSE),"target_expression.csv")
   writecsv(data.frame(sample=colnames(expr),design,check.names=FALSE),"design.csv")
   writecsv(data.frame(coef=rownames(cmat),cmat,check.names=FALSE),"contrasts.csv")
-  print(de[de$gene=="GSN",]);print(camerares)
+  print(de[de$gene=="GSN",]); print(de[de$gene%in%c("EIF2AK2","EIF2AK3","EIF2S1","ATF4","DDIT3","PPP1R15A","HSPA5","DNAJB9","XBP1","IL6","IL23A","IL36G","IFNB1"),c("contrast","gene","logFC","P.Value","adj.P.Val")]);print(associations);print(camerares)
 }
 loadgeo<-function(id){
   e<-getGEO(id,GSEMatrix=TRUE,AnnotGPL=FALSE,getGPL=FALSE);stopifnot(length(e)==1);e[[1]]
@@ -66,7 +67,7 @@ countsgeo<-function(id,m,mouse=FALSE){
 tryCatch({
  e<-loadgeo(id);m<-meta(e);writecsv(m,"metadata.csv"); print(m[,1:2]);t<-tolower(m$title)
  if(id=="GSE129346"){
-  g<-ifelse(grepl("control|untreated",t),"Ctrl",ifelse(grepl("poly|treated|stimulat",t),"PIC",NA))
+  g<-ifelse(grepl("control|untreated",t),"Ctrl",ifelse(grepl("poly|treated|stimulat|^plc",t),"PIC",NA))
   stopifnot(sum(g=="Ctrl",na.rm=TRUE)==3,sum(g=="PIC",na.rm=TRUE)==3)
   donor<-sub(".*?([0-9]+)\\s*$","\\1",t,perl=TRUE)
   stopifnot(length(unique(donor))==3,all(table(donor,g)==1))
@@ -78,9 +79,9 @@ tryCatch({
   print(data.frame(t,g,culture))
   stopifnot(!anyNA(g),all(table(culture,g)==1))
   # fit separately by HPV status from title/characteristics. Reject unknown assignment.
-  cc<-m[,grepl("^characteristics",names(m)),drop=FALSE]; hp<-apply(cc,1,paste,collapse="; ")
-  pos<-grepl("hpv[ -]*(16|18|31|positive|\\+)|hpv.*positive",paste(t,hp),ignore.case=TRUE)
-  neg<-grepl("uninfected|hpv[ -]*(negative|free|none|-)|hpv.*negative",paste(t,hp),ignore.case=TRUE)
+  pos<-grepl("with hpv(16|18)",t)
+  neg<-!pos
+  stopifnot(sum(pos)==12,sum(neg)==12)
   # if status unavailable explicitly, use known culture title convention only if documented in metadata; otherwise report pooled paired effect
   x<-arrayexpr(e); if(sum(neg)==12 && sum(pos)==12 && !any(neg&pos)){for(s in c("negative","positive")){k<-if(s=="negative")neg else pos;old<-out;out<-file.path(out,s);dir.create(out,recursive=TRUE);fitout(x[,k],m[k,],g[k],c(PIC_4h="H4-Ctrl",PIC_24h="H24-Ctrl"),culture[k]);out<-old}}else{writeLines("HPV status not reliably parsed; pooled paired culture analysis only, no HPV-specific inference",file.path(out,"LIMITATION.txt"));fitout(x,m,g,c(PIC_4h="H4-Ctrl",PIC_24h="H24-Ctrl"),culture)}
  } else if(id=="GSE17721"){
@@ -91,10 +92,10 @@ tryCatch({
   writecsv(data.frame(gsm=m$gsm,ligand,hour,group=g),"time_map.csv")
  } else if(id=="GSE180803"){
   # Match controls within sorted subsets using explicit sample titles.
-  tr<-ifelse(grepl("saline|pbs|control|untreated|naive",t),"Ctrl",ifelse(grepl("poly|\\bpic\\b",t),"PIC",NA))
-  sub<-gsub("poly\\s*[:(]?i[:)]?c\\)?|polyic|\\bpic\\b|saline|pbs|control|untreated|naive","",t)
-  sub<-gsub("rep(licate)?\\s*[0-9]+|[0-9]+$","",sub);sub<-gsub("[^a-z0-9]","",sub)
-  g<-make.names(paste(sub,tr,sep="_"));print(data.frame(t,tr,sub,g));stopifnot(!anyNA(tr))
+  tr<-ifelse(grepl("^no polyic",t),"Ctrl",ifelse(grepl("^with polyic",t),"PIC",NA))
+  sub<-sub(".*__","",t)
+  stopifnot(all(sub%in%c("bulge","ife")),!anyNA(tr))
+  g<-make.names(paste(sub,tr,sep="_"));print(data.frame(t,tr,sub,g))
   ct<-c();for(s in unique(sub)){a<-make.names(paste(s,"PIC",sep="_"));b<-make.names(paste(s,"Ctrl",sep="_"));if(sum(g==a)>=2&&sum(g==b)>=2)ct[s]<-paste0(a,"-",b)}
   stopifnot(length(ct)>0);x<-countsgeo(id,m,TRUE);fitout(x,m,g,ct,counts=TRUE)
  } else if(id=="GSE300261"){
@@ -109,7 +110,7 @@ tryCatch({
     # sample columns must have explicit CTRL/pIC label and replicate suffix; never use aggregate means or fold changes
     ctrl<-which(grepl("ctrl|control|mock",nm)&grepl("[1-4]$",nm)&!grepl("mean|avg|fold|logfc|pvalue|fdr",nm));pic<-which(grepl("pic|poly",nm)&grepl("[1-4]$",nm)&!grepl("mean|avg|fold|logfc|pvalue|fdr",nm));stopifnot(length(ctrl)>=3,length(pic)>=3,length(intersect(ctrl,pic))==0)
     x<-as.matrix(d[,c(ctrl,pic)]);rownames(x)<-seq_len(nrow(x));x<-mapmat(x,sym);mm<-data.frame(sample=colnames(x));fitout(x,mm,c(rep("Ctrl",length(ctrl)),rep("PIC",length(pic))),c(PIC_6h="PIC-Ctrl"))
-   },error=function(e){writeLines(conditionMessage(e),file.path(out,"ERROR.txt"));# preserve author rows without inventing sample-level results
+   },error=function(e){message(k,": ",conditionMessage(e));writeLines(conditionMessage(e),file.path(out,"ERROR.txt"));# preserve author rows without inventing sample-level results
     writecsv(d[apply(d[,seq_len(min(6,ncol(d))),drop=FALSE],1,function(z)any(clean(z)%in%targets)),], "author_target_rows.csv")
    });out<-old
   }
