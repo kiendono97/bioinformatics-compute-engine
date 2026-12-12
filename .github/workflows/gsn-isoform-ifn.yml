@@ -1,0 +1,83 @@
+name: GSN isoform balance and IFN responsiveness
+on:
+  push:
+    branches: [analysis/gsn-isoform-ifn-20261212]
+    paths: ['scripts/gsn_isoform_ifn.py','.github/workflows/gsn-isoform-ifn.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      n: ${{ steps.plan.outputs.n }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install numpy pandas scipy statsmodels
+      - id: plan
+        run: python -u scripts/gsn_isoform_ifn.py manifest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isoform-manifest
+          path: out/
+  quantify:
+    needs: manifest
+    if: needs.manifest.outputs.n != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.manifest.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: isoform-manifest
+          path: manifest
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y salmon
+          salmon --version
+          pip install numpy pandas scipy statsmodels
+      - name: Quantify complete FASTQs
+        env:
+          GSM: ${{ matrix.gsm }}
+        run: python -u scripts/gsn_isoform_ifn.py quant "$GSM" 2>&1 | tee out/quantification.log
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iso-${{ matrix.gsm }}
+          path: |
+            out/
+            quant/quant.sf
+            quant/aux_info/
+          retention-days: 14
+  summary:
+    needs: [manifest, quantify]
+    if: always() && needs.manifest.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: isoform-manifest
+          path: manifest
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: iso-GSM*
+          path: samples
+      - run: |
+          pip install numpy pandas scipy statsmodels
+          python -u scripts/gsn_isoform_ifn.py summary
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isoform-ifn-summary
+          path: out/
