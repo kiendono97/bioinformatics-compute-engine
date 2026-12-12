@@ -1,0 +1,39 @@
+name: Public GEO dsRNA expression screening
+on:
+  push:
+    branches: [analysis/polyic-gsn-isr-20261212]
+    paths: ['scripts/polyic_gsn_isr.R', '.github/workflows/polyic-gsn-isr.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  geo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        geo: [GSE17721, GSE129346, GSE21260, GSE300261, GSE180803]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install standard distribution R and Bioconductor packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends r-base-core r-bioc-geoquery r-bioc-limma r-bioc-edger r-cran-statmod
+      - name: Analyze public processed data
+        env:
+          GEO: ${{ matrix.geo }}
+        run: |
+          mkdir -p results/polyic/"$GEO"
+          set -o pipefail
+          Rscript scripts/polyic_gsn_isr.R "$GEO" 2>&1 | tee results/polyic/"$GEO"/run.log
+      - name: Publish audit and compact results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: geo-${{ matrix.geo }}-${{ github.run_id }}
+          path: results/polyic/${{ matrix.geo }}/
+          retention-days: 7
+          if-no-files-found: warn
