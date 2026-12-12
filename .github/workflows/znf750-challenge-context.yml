@@ -2,7 +2,7 @@ name: ZNF750 basal versus dsRNA challenge
 on:
   push:
     branches: [analysis/znf750-challenge-context-20261213]
-    paths: ['.github/workflows/znf750-challenge-context.yml']
+    paths: ['.github/workflows/znf750-challenge-context.yml', 'scripts/znf750_challenge.R', 'scripts/znf750_challenge_compare.py']
   workflow_dispatch:
 permissions:
   contents: read
