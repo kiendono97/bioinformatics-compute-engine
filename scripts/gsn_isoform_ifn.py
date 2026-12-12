@@ -1,4 +1,4 @@
-import csv,gzip,json,os,pathlib,re,subprocess,sys,urllib.parse,urllib.request,hashlib
+import csv,gzip,json,os,pathlib,re,subprocess,sys,urllib.parse,urllib.request,hashlib,time
 import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
@@ -7,7 +7,13 @@ P=pathlib.Path('out');P.mkdir(exist_ok=True)
 IDS=['GSE248486','GSE78725','GSE201094','GSE129346','GSE228631']
 C={'ENST00000373823.7':'cGSN_P0','ENST00000432226.7':'cGSN_P1','ENST00000373818.8':'pGSN_P2'}
 PANELS={'IFN':['IFIT1','IFIT2','IFIT3','ISG15','MX1','OAS1','OAS2','OAS3','RSAD2','STAT1','IRF7','CXCL10'],'PRR':['TLR3','IFIH1','DDX58','EIF2AK2'],'ISR':['ATF4','ASNS','DDIT3','TRIB3','CHAC1','PSAT1','PHGDH','PPP1R15A','ATF3','SLC7A11'],'diff':['KRT1','KRT10','IVL','FLG','LOR','TGM1','DSG1','SPINK5'],'actin':['CFL1','PFN1','CAPG','ACTB','ACTG1','LIMK1','SSH1','PPP1R12C','PPP1CA','PPP1CB','PPP1CC']}
-def get(url): return urllib.request.urlopen(url,timeout=120).read()
+def get(url):
+ for attempt in range(5):
+  try:
+   with urllib.request.urlopen(url,timeout=120) as response: return response.read()
+  except (OSError, urllib.error.URLError):
+   if attempt==4: raise
+   time.sleep(5*2**attempt)
 def call(args): subprocess.run(args,check=True)
 def classify(a,t):
  t=t.lower()
@@ -19,13 +25,14 @@ def classify(a,t):
 def manifest():
  rows=[]; problems=[]
  for a in IDS:
+  if a=='GSE129346': continue # completed in run 48984377144; preserve existing artifacts
   try:
    s=gzip.decompress(get(f'https://ftp.ncbi.nlm.nih.gov/geo/series/{a[:-3]}nnn/{a}/soft/{a}_family.soft.gz')).decode()
    subset=[]
    for b in s.split('^SAMPLE = ')[1:]:
     gsm=b.splitlines()[0];title=re.search(r'!Sample_title = (.*)',b).group(1);g,donor=classify(a,title)
     if not g: 
-     if a=='GSE228631' and 'NoEpi' in title: continue
+     if a=='GSE228631' and 'noepi' in title.lower(): continue
      raise ValueError('Unclassified '+gsm+' '+title)
     sr=sorted(set(re.findall(r'SRX\d+',b)));assert len(sr)==1,(gsm,sr)
     url='https://www.ebi.ac.uk/ena/portal/api/filereport?'+urllib.parse.urlencode(dict(accession=sr[0],result='read_run',fields='run_accession,library_strategy,library_layout,fastq_ftp,fastq_bytes,fastq_md5',format='tsv'))
