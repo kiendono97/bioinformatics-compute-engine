@@ -1,0 +1,75 @@
+name: Context-dependent GSN IFN ISR analysis
+on:
+  push:
+    branches: [analysis/gsn-context-ifn-isr-20261213]
+    paths: ['.github/workflows/gsn-context-ifn-isr.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: gsn-context-ifn-isr-20261213
+  cancel-in-progress: false
+jobs:
+  context:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve previously verified source artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p inputs/{oe,znf,pic,iso}
+          gh run download 48934099745 --repo "$GITHUB_REPOSITORY" --name actin-isr-GSE36588-48934099745 --dir inputs/oe
+          gh run download 48952572549 --repo "$GITHUB_REPOSITORY" --name GSE32685-gene-screen --dir inputs/znf
+          gh run download 48952572549 --repo "$GITHUB_REPOSITORY" --name GSE129346-gene-screen --dir inputs/pic
+          gh run download 48984377144 --repo "$GITHUB_REPOSITORY" --name isoform-ifn-summary --dir inputs/iso
+          find inputs -type f | sort
+          sha256sum $(find inputs -type f | sort) > source_sha256.txt
+      - name: Fixed Hallmark release and environment
+        run: |
+          curl -fL --retry 5 --retry-all-errors https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2025.1.Hs/h.all.v2025.1.Hs.symbols.gmt -o hallmark.gmt
+          python -m pip install numpy pandas scipy statsmodels 'gseapy==1.1.10'
+          python -m pip freeze > python_packages.txt
+      - name: Artifact-based primary analysis
+        run: |
+          set -o pipefail
+          python -u scripts/gsn_context_ifn_isr.py 2>&1 | tee context.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-primary
+          path: |
+            context_results/
+            context.log
+            source_sha256.txt
+            python_packages.txt
+          retention-days: 30
+      - name: Optional genome-wide refits from GEO (no FASTQ re-download)
+        id: refit
+        continue-on-error: true
+        timeout-minutes: 35
+        run: |
+          set -o pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends r-base r-bioc-geoquery r-bioc-limma r-cran-statmod
+          Rscript scripts/gsn_context_refit.R 2>&1 | tee refit.log
+      - name: Extended analysis
+        if: steps.refit.outcome == 'success'
+        run: |
+          set -o pipefail
+          mv context_results context_primary_saved
+          python -u scripts/gsn_context_ifn_isr.py 2>&1 | tee extended.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-extended
+          path: |
+            context_results/
+            inputs/refit/
+            refit.log
+            extended.log
+            source_sha256.txt
+          retention-days: 30
