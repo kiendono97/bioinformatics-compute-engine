@@ -37,9 +37,9 @@ sg<-function(){
  x<-as.matrix(d[,-1]);rownames(x)<-d[[1]]
  stopifnot(nrow(m)==25,all(m$gsm%in%colnames(x)))
  cell<-toupper(m[["char_cell line"]]);gt<-toupper(m[["char_genotype"]]);tr<-tolower(m[["char_treatment"]])
- m$genotype<-ifelse(grepl("G3BP1.*KO.*G3BP2.*KO",gt),"DKO",ifelse(grepl("^WT$|wild.type",gt),"WT",NA))
+ m$genotype<-ifelse(grepl("MAVS.*KO",gt),"TKO",ifelse(grepl("G3BP1.*KO.*G3BP2.*KO",gt),"DKO",ifelse(grepl("^WT$|wild.type",gt),"WT",NA)))
  m$stim<-ifelse(grepl("mock",tr),"mock",ifelse(grepl("dsrna",tr),"dsRNA",NA))
- m$hour<-ifelse(grepl("24\\s*h",tr),24,ifelse(grepl("6\\s*h",tr),6,NA))
+ m$hour<-ifelse(grepl("24\\s*h",tr),24,ifelse(grepl("6\\s*h",tr),6,ifelse(grepl("4\\s*h",tr),4,NA)))
  m$batch<-ifelse(grepl("^A_|^B_",m$title),"late","early")
  m$cell<-cell
  write.csv(m[,c("gsm","title","cell","genotype","stim","hour","batch","char_treatment","char_genotype")],file.path(out,"sg_classification.csv"),row.names=FALSE)
@@ -50,7 +50,7 @@ sg<-function(){
    # Primary: contrast genotypes at each explicit time, avoid assuming missing mock times or cross-batch longitudinal equivalence.
    for(h in unique(na.omit(q$hour))){
     safe(paste("SG",cl,b,h,sep="_"),function(){
-     z<-q[q$stim=="dsRNA"&q$hour==h&!is.na(q$hour),]
+     z<-q[q$stim=="dsRNA"&q$hour==h&!is.na(q$hour)&q$genotype%in%c("WT","DKO"),]
      if(!all(c("WT","DKO")%in%z$genotype)||any(table(z$genotype)<2))return()
      z$group<-factor(z$genotype,levels=c("WT","DKO"))
      de<-model.matrix(~0+group,z);colnames(de)<-levels(z$group)
@@ -58,7 +58,7 @@ sg<-function(){
     })
    }
    safe(paste("SG",cl,b,"factorial",sep="_"),function(){
-    z<-q;hs<-unique(na.omit(z$hour[z$stim=="dsRNA"]))
+    z<-q[q$genotype%in%c("WT","DKO"),];hs<-unique(na.omit(z$hour[z$stim=="dsRNA"]))
     if(length(hs)!=1)return()
     z<-z[z$stim=="mock"|(!is.na(z$hour)&z$hour==hs),]
     z$group<-factor(paste(z$genotype,z$stim,sep="_"))
@@ -70,6 +70,11 @@ sg<-function(){
    })
   }
  }
+ safe("SG_U2OS_late_MAVS_and_time",function(){
+ z<-m[m$cell=="U2OS"&m$batch=="late"&m$stim=="dsRNA",];z$group<-factor(paste0(z$genotype,z$hour));stopifnot(all(table(z$group)==3),setequal(levels(z$group),c("DKO6","DKO24","TKO6")))
+ de<-model.matrix(~0+group,z);colnames(de)<-levels(z$group)
+ fit(x[,z$gsm,drop=FALSE],z,de,makeContrasts(MAVSloss6=TKO6-DKO6,latevs6=DKO24-DKO6,levels=de),"SG_U2OS_late")
+ })
 }
 rn<-function(acc){
  m<-readm(file.path(out,paste0(acc,"_metadata.csv")))
@@ -81,7 +86,7 @@ rn<-function(acc){
   safe(basename(f),function(){
    d<-readm(f);cn<-canon(names(d))
    ids<-lapply(seq_len(nrow(m)),function(i){
-    v<-c(m$gsm[i],if("description"%in%names(m))m$description[i] else "",m$title[i])
+    v<-c(m$gsm[i],if("description"%in%names(m))sub(" \\|.*$","",m$description[i]) else "",m$title[i])
     v<-canon(v[!is.na(v)&nzchar(v)]);which(cn%in%v)
    })
    ok<-lengths(ids)==1
@@ -94,13 +99,19 @@ rn<-function(acc){
    stopifnot(!anyDuplicated(rownames(x)),all(is.finite(x)),all(x>=0))
    t<-tolower(z$title)
    z$genotype<-ifelse(grepl("rnase.?l.?ko",t),"KO",ifelse(grepl("\\bwt\\b",t),"WT",NA))
-   z$stim<-ifelse(grepl("poly.?i.?c",t),"PIC",ifelse(grepl("none|untreated",t),"mock",ifelse(grepl("25a|2-5a",t),"A25",NA)))
+   z$stim<-ifelse(grepl("poly.?i.?c",t),"PIC",ifelse(grepl("none|untreated|lipofectamine",t),"mock",ifelse(grepl("25a|2-5a",t),"A25",NA)))
    write.csv(z,file.path(out,paste0(basename(f),"_matched.csv")),row.names=FALSE)
    z<-z[!is.na(z$genotype)&!is.na(z$stim),]
    z$group<-factor(paste(z$genotype,z$stim,sep="_"))
    z<-z[z$stim%in%c("mock","PIC"),];z$group<-droplevels(z$group)
    need<-c("WT_mock","WT_PIC","KO_mock","KO_PIC")
-   if(!all(need%in%z$group)||any(table(z$group)<2))stop("No full 2x2 PolyIC factorial in this count table")
+   if(!all(need%in%z$group)||any(table(z$group)<2)){
+     z<-z[z$genotype=="WT",];z$group<-droplevels(z$group)
+     if(!all(c("WT_mock","WT_PIC")%in%z$group)||any(table(z$group)<2))stop("No replicated PolyIC contrast in this count table")
+     de<-model.matrix(~0+group,z);colnames(de)<-levels(z$group)
+     fit(x[,z$gsm,drop=FALSE],z,de,makeContrasts(WTresponse=WT_PIC-WT_mock,levels=de),sub("\\.csv\\.csv$","",basename(f)))
+     return()
+   }
    de<-model.matrix(~0+group,z);colnames(de)<-levels(z$group)
    cs<-makeContrasts(WTresponse=WT_PIC-WT_mock,KOresponse=KO_PIC-KO_mock,basal=KO_mock-WT_mock,challenged=KO_PIC-WT_PIC,interaction=(KO_PIC-KO_mock)-(WT_PIC-WT_mock),levels=de)
    fit(x[,z$gsm,drop=FALSE],z,de,cs,sub("\\.csv\\.csv$","",basename(f)))
