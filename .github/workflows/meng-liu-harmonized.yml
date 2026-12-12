@@ -1,0 +1,78 @@
+name: Harmonized Meng Liu state and contrast GSEA
+on:
+  push:
+    branches: [analysis/gsn-colon-differentiation-20261213]
+    paths: ['.github/workflows/meng-liu-harmonized.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Retrieve existing Salmon quantifications
+        run: |
+          gh run download 48345479370 --repo "$GITHUB_REPOSITORY" --name raw-manifest --dir manifest
+          gh run download 48391287350 --repo "$GITHUB_REPOSITORY" --pattern 'salmon-SRR269237*' --dir liu
+          gh run download 48984377144 --repo "$GITHUB_REPOSITORY" --pattern 'iso-GSM371140*' --dir meng
+          curl -fL --retry 4 https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_47/gencode.v47.transcripts.fa.gz -o tx.fa.gz
+          curl -fL --retry 4 https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2025.1.Hs/h.all.v2025.1.Hs.symbols.gmt -o hallmark.gmt
+          pip install numpy pandas scipy gseapy==1.1.10
+      - name: Harmonized descriptive comparisons
+        run: |
+          set -o pipefail
+          mkdir -p results
+          python -u - <<'PY' | tee results/report.txt
+          import pathlib as p,json,gzip,numpy as np,pandas as pd,gseapy as gp
+          from scipy.stats import spearmanr
+          P=p.Path('results')
+          mp={}
+          with gzip.open('tx.fa.gz','rt') as f:
+              for l in f:
+                  if l.startswith('>'):
+                      z=l[1:].strip().split('|');mp[z[0]]=z[5]
+          rows=json.loads(next(p.Path('manifest').rglob('GSE248486.json')).read_text())
+          print('Liu sample mapping',[(r['gsm'],r['title'],r['run_accession']) for r in rows])
+          d={}
+          def quant(folder):
+              a=list(folder.rglob('quant.sf'));assert len(a)==1,(folder,a)
+              q=pd.read_csv(a[0],sep='\t');q['gene']=q.Name.map(mp);assert q.gene.notna().mean()>.99
+              return q.groupby('gene').TPM.sum()
+          for r in rows:
+              d['L_'+r['title']]=quant(p.Path('liu')/('salmon-'+r['run_accession']))
+          for i,gsm in enumerate(range(3711404,3711410)):
+              d['M_'+('C' if i%2==0 else 'P')+str(i//2+1)]=quant(p.Path('meng')/('iso-GSM'+str(gsm)))
+          x=pd.DataFrame(d).dropna();assert x.shape[1]==12
+          x.to_csv(P/'gene_tpm.csv')
+          lc=[k for k in x if k.startswith('L_CTL')];lk=[k for k in x if k.startswith('L_ZNF')];assert len(lc)==len(lk)==3
+          print('COLUMNS',list(x.columns))
+          panels={'early_diff':'KRT1 KRT10 KRT2 DSG1','late_diff':'FLG LOR IVL TGM1 SPINK5 LCE1A LCE1B LCE1C LCE3D SPRR1A SPRR2A CNFN KRTDAP','basal':'KRT5 KRT14 TP63 KRT15 ITGA6 ITGB1','diff_TF':'ZNF750 KLF4 GRHL3 EHF OVOL1','IFN_ISG':'IFIT1 IFIT2 IFIT3 ISG15 MX1 OAS1 OAS2 OAS3 RSAD2 STAT1 STAT2 IRF7','inflammatory':'IFNB1 CXCL10 IL6 CXCL8 TNF CCL5 CCL20 CXCL1 CXCL2 IL1B IL1A','PRR':'TLR3 DDX58 IFIH1 EIF2AK2 MAVS TICAM1 TBK1 IRF3','ATF4_ISR':'ATF4 DDIT3 ASNS TRIB3 CHAC1 ATF3 SLC7A11 PSAT1 PHGDH PPP1R15A','UPR':'HSPA5 HSP90B1 CALR CANX PDIA4 HERPUD1 DNAJB9 EDEM1 XBP1 ERN1 ATF6','translation':'EIF2S1 EIF2AK2 EIF2AK3 EIF2AK4 EIF2AK1 PPP1R15A PPP1R15B PPP1R12C EIF2B1 EIF2B2 EIF2B3 EIF2B4 EIF2B5','NFkB':'NFKBIA TNFAIP3 IL6 CXCL8 ICAM1 CCL20 CXCL2 BIRC3 RELB'}
+          panels={k:v.split() for k,v in panels.items()}
+          t=x.loc[x.index.intersection(sorted(set(sum(panels.values(),[])+['GSN'])))].copy()
+          t['L_CTL_median']=t[lc].median(axis=1);t['L_KD_median']=t[lk].median(axis=1)
+          t['M3_response_log2']=np.log2((t.M_P3+.1)/(t.M_C3+.1))
+          t['M3_vs_L_CTL_log2']=np.log2((t.M_P3+.1)/(t.L_CTL_median+.1))
+          t.to_csv(P/'markers.csv');print(t[['M_C3','M_P3',*lc,'L_CTL_median','M3_response_log2','M3_vs_L_CTL_log2']].round(3).to_string())
+          # Shared universe, expression filter defined across all samples, not significance-selected.
+          y=x.loc[x.max(axis=1)>=1];z=np.log2(y+.1)
+          contrasts={'M3_response':z.M_P3-z.M_C3,'M12_response':(z.M_P1-z.M_C1+z.M_P2-z.M_C2)/2,'L_KD_vs_CTL':z[lk].mean(axis=1)-z[lc].mean(axis=1),'M3_PIC_vs_L_CTL_PIC':z.M_P3-z[lc].mean(axis=1),'M3_baseline_vs_L_CTL_PIC':z.M_C3-z[lc].mean(axis=1)}
+          print('UNIVERSE',len(y))
+          results=[]
+          for name,r in contrasts.items():
+              # Tied scores broken deterministically by gene order, negligible magnitude.
+              r=r.sort_index();r=r+np.arange(len(r))*1e-12
+              for family,gs in [('Hallmark','hallmark.gmt'),('targeted',panels)]:
+                  out=gp.prerank(rnk=r.sort_values(ascending=False).reset_index(),gene_sets=gs,min_size=5,max_size=500,permutation_num=1000,seed=42,threads=2,outdir=None,verbose=False).res2d
+                  out['contrast']=name;out['family']=family;results.append(out)
+          a=pd.concat(results);a.to_csv(P/'gsea.csv',index=False)
+          print(a[['contrast','family','Term','NES','FDR q-val']].to_string(index=False))
+          print('Cross-study state contrast is confounded by study, dose, time, library, culture and donor. No Liu untreated group. Single Meng pair no sample-level inference; gene-set permutation is descriptive. TPM is relative abundance, not secreted output. Same reference does not remove batch.')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: harmonized-meng-liu
+          path: results/
