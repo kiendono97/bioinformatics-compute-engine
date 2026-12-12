@@ -1,0 +1,33 @@
+name: Meng donor label audit
+on:
+  push:
+    branches: [analysis/gsn-colon-differentiation-20261213]
+    paths: ['.github/workflows/meng-donor-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Retrieve verified sample table
+        run: |
+          gh run download 48984377144 --repo "$GITHUB_REPOSITORY" --name isoform-ifn-summary --dir input
+          find input -type f
+          cat "$(find input -name sample_table.csv)"
+          python - <<'PY'
+          import csv, pathlib, math
+          p=next(pathlib.Path('input').rglob('sample_table.csv'))
+          r=list(csv.DictReader(p.open()))
+          print('COLUMNS',list(r[0]))
+          for i in '123':
+              a=next(x for x in r if x['title'].endswith(i) and x['group']=='control')
+              b=next(x for x in r if x['title'].endswith(i) and x['group']=='polyIC')
+              print('LABEL PAIR',i)
+              for k in ['IFN_score','ISR_score','PRR_score','diff_score','PPP1R15A','ATF4','DDIT3','IFNB1','CXCL10','IL6','IFIT1','ISG15','MX1','EIF2AK2','KRT1','KRT10','FLG','LOR','IVL','TGM1','DSG1','ZNF750','cGSN','pGSN']:
+                  if k not in a or not a[k] or not b[k]:continue
+                  x,y=float(a[k]),float(b[k]);d=y-x if k.endswith('_score') else math.log2((y+.1)/(x+.1))
+                  print(k,round(x,4),round(y,4),round(d,4))
+          PY
