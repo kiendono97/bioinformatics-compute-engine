@@ -4,6 +4,9 @@ on:
     branches: [analysis/gsn-isoform-ifn-20261212]
     paths: ['scripts/gsn_isoform_ifn.py','.github/workflows/gsn-isoform-ifn.yml']
   workflow_dispatch:
+concurrency:
+  group: gsn-isoform-ifn-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -46,16 +49,16 @@ jobs:
       - name: Quantify complete FASTQs
         env:
           GSM: ${{ matrix.gsm }}
-        run: python -u scripts/gsn_isoform_ifn.py quant "$GSM" 2>&1 | tee out/quantification.log
+        run: |
+          mkdir -p out
+          python -u scripts/gsn_isoform_ifn.py quant "$GSM" 2>&1 | tee out/quantification.log
+          mv quant out/quant
         shell: bash
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: iso-${{ matrix.gsm }}
-          path: |
-            out/
-            quant/quant.sf
-            quant/aux_info/
+          path: out/
           retention-days: 14
   summary:
     needs: [manifest, quantify]
