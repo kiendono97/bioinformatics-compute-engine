@@ -1,0 +1,45 @@
+name: dsRNA stress granules and RNase L reanalysis
+on:
+  push:
+    branches: [analysis/dsrna-sg-rnasel-20261213]
+    paths: ['.github/workflows/dsrna-sg-rnasel.yml','scripts/dsrna_fetch.py','scripts/dsrna_models.R','scripts/dsrna_te.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dsrna-sg-rnasel-20261213
+  cancel-in-progress: false
+jobs:
+  reanalysis:
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: [sg, rn]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch metadata and processed counts
+        run: |
+          python -m pip install pandas requests
+          mkdir -p out
+          set -o pipefail
+          python -u scripts/dsrna_fetch.py ${{ matrix.dataset }} 2>&1 | tee out/fetch.log
+      - name: Fit within-system contrasts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends r-base r-bioc-edger r-bioc-limma r-bioc-org.hs.eg.db r-cran-statmod
+          set -o pipefail
+          if [ "${{ matrix.dataset }}" = sg ]; then
+            Rscript scripts/dsrna_models.R sg 2>&1 | tee out/model.log
+          else
+            Rscript scripts/dsrna_models.R GSE244125 2>&1 | tee out/rna_model.log || true
+            Rscript scripts/dsrna_models.R GSE244176 2>&1 | tee out/ribo_model.log || true
+            if [ -f scripts/dsrna_te.py ]; then python -u scripts/dsrna_te.py 2>&1 | tee out/te.log; fi
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dsrna-${{ matrix.dataset }}
+          path: out/
+          retention-days: 30
