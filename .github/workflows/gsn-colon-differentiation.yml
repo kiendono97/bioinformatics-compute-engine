@@ -1,0 +1,93 @@
+name: GSE36588 colon lineage and proliferation audit
+on:
+  push:
+    branches: [analysis/gsn-colon-differentiation-20261213]
+    paths: ['.github/workflows/gsn-colon-differentiation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  colon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download clone-level GEO refit
+        run: |
+          gh run download 49010070734 --repo "$GITHUB_REPOSITORY" --name context-extended --dir inputs
+          find inputs -type f | sort
+          python -m pip install numpy pandas scipy statsmodels
+      - name: Colon-specific marker analysis
+        run: |
+          mkdir -p colon_results
+          python -u - <<'PY' | tee colon_results/report.txt
+          import pandas as pd, numpy as np, pathlib, itertools
+          from statsmodels.stats.multitest import multipletests
+          from scipy.stats import spearmanr
+          P=pathlib.Path('colon_results')
+          def load(name):
+              a=list(pathlib.Path('inputs').rglob(name)); assert len(a)==1,(name,a)
+              return pd.read_csv(a[0])
+          panels={
+            'colon_lineage_TF':'CDX1 CDX2 EHF HNF4A HNF4G KLF4 GATA6',
+            'mature_absorptive':'ALPI KRT20 VIL1 FABP1 FABP2 CDH17 MYO1A SLC26A3 CA1 CA2 GUCA2A GUCA2B AQP8 SLC9A3',
+            'goblet':'MUC2 TFF3 AGR2 SPDEF CLCA1 FCGBP ZG16',
+            'epithelial_identity':'EPCAM CDH1 KRT8 KRT18 KRT19 OCLN TJP1 CLDN3 CLDN4',
+            'intestinal_stemness':'LGR5 ASCL2 OLFM4 SOX9 SMOC2 RNF43 EPHB2',
+            'proliferation':'MKI67 PCNA MCM2 MCM3 MCM4 MCM5 MCM6 MCM7 CCNB1 CDK1 TOP2A',
+            'EMT_mesenchymal':'VIM ZEB1 ZEB2 SNAI1 SNAI2 TWIST1 FN1 CDH2',
+            'invasion':'PLAU PLAUR MMP7 MMP14 SERPINB2 SERPINF2',
+            'IFN_ISG':'IFIT1 IFIT2 IFIT3 ISG15 MX1 OAS1 OAS2 OAS3 RSAD2 STAT1 STAT2 IRF7 CXCL10',
+            'PRR':'TLR3 DDX58 IFIH1 EIF2AK2 MAVS TBK1 IRF3 IFNB1',
+            'ATF4_ISR':'ATF4 DDIT3 ASNS TRIB3 CHAC1 ATF3 SLC7A11 PSAT1 PHGDH PPP1R15A',
+            'ER_UPR':'HSPA5 HSP90B1 CALR CANX PDIA4 HERPUD1 DNAJB9 EDEM1 XBP1 ERN1 ATF6',
+            'NFkB_targets':'NFKBIA TNFAIP3 IL6 CXCL8 ICAM1 CCL20 CXCL2 BIRC3 RELB',
+          }
+          panels={k:v.split() for k,v in panels.items()}
+          x=load('clone_expression.csv').set_index('Unnamed: 0')
+          x.index=x.index.astype(str).str.upper()
+          assert x.index.is_unique and x.shape[1]==6 and np.isfinite(x).all().all()
+          g=np.array(x.columns.str.startswith('clone'));assert g.sum()==4
+          print('CLONES',list(x.columns),'OE mask',g.tolist(),'genes',len(x))
+          d=load('cGSN_OE_refit_all.csv').set_index('gene')
+          d.index=d.index.astype(str).str.upper();assert d.index.is_unique
+          alt=load('cGSN_OE_highest_probe_all.csv').set_index('gene')
+          alt.index=alt.index.astype(str).str.upper();assert alt.index.is_unique
+          rows=[]; scores=[]; loo=[]; genes=[]; assignments=list(itertools.combinations(range(6),4))
+          for name,requested in panels.items():
+              avail=[a for a in requested if a in x.index and a in d.index and np.std(x.loc[a],ddof=1)>0]
+              for a in requested:
+                  r={'panel':name,'gene':a,'covered':a in avail}
+                  if a in avail:
+                      r.update({k:float(d.loc[a,k]) for k in ['logFC','t','P.Value','adj.P.Val','AveExpr']})
+                      r['alt_logFC']=float(alt.loc[a,'logFC']) if a in alt.index else np.nan
+                      r.update({str(c):float(x.loc[a,c]) for c in x.columns})
+                  genes.append(r)
+              if len(avail)<3: continue
+              y=x.loc[avail];z=y.sub(y.mean(axis=1),axis=0).div(y.std(axis=1,ddof=1),axis=0).mean(axis=0).to_numpy()
+              def delta(mask):return float(z[mask].mean()-z[~mask].mean())
+              obs=delta(g)
+              null=[delta(np.isin(np.arange(6),a)) for a in assignments]
+              p=float(np.mean(np.abs(null)>=abs(obs)-1e-10))
+              l=[]
+              for i,c in enumerate(x.columns):
+                  mask=np.arange(6)!=i
+                  v=float(z[g&mask].mean()-z[~g&mask].mean());l.append(v)
+                  loo.append({'panel':name,'removed':c,'delta':v})
+              for c,v in zip(x.columns,z):scores.append({'panel':name,'clone':c,'z_score':v})
+              rows.append({'panel':name,'coverage':f'{len(avail)}/{len(requested)}','median_logFC':float(d.loc[avail,'logFC'].median()),'up':int((d.loc[avail,'logFC']>0).sum()),'down':int((d.loc[avail,'logFC']<0).sum()),'delta_z':obs,'exact_p_exploratory':p,'loo_min':min(l),'loo_max':max(l),'loo_same_direction':int(sum(np.sign(l)==np.sign(obs))),'missing':','.join(set(requested)-set(avail))})
+          r=pd.DataFrame(rows);r['BH_exploratory']=multipletests(r.exact_p_exploratory,method='fdr_bh')[1]
+          r.to_csv(P/'panels.csv',index=False);pd.DataFrame(genes).to_csv(P/'markers.csv',index=False);pd.DataFrame(loo).to_csv(P/'leave_one_clone_out.csv',index=False);pd.DataFrame(scores).to_csv(P/'clone_scores.csv',index=False)
+          print(r.to_string(index=False,float_format=lambda v:f'{v:.4f}'))
+          print(pd.DataFrame(genes)[['panel','gene','covered','logFC','alt_logFC','adj.P.Val']].to_string(index=False,float_format=lambda v:f'{v:.4f}'))
+          print('Only 15 clone assignments; p-values descriptive, exchangeability unverified; missing marker not negative evidence. Invasion panel includes inhibitors; interpret genes individually, not combined direction. Processed signal baseline normalized, not absolute detection. Stable OE clonal selection; no proof of terminal differentiation, activation kinetics or causal independence.')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: colon-state-audit
+          path: colon_results/
+          retention-days: 30
