@@ -1,0 +1,55 @@
+name: ZNF750 basal versus dsRNA challenge
+on:
+  push:
+    branches: [analysis/znf750-challenge-context-20261213]
+    paths: ['.github/workflows/znf750-challenge-context.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: znf750-challenge-context
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve previous refits and source metadata
+        run: |
+          set -euo pipefail
+          gh run download 49010070734 --repo "$GITHUB_REPOSITORY" --name context-extended --dir old
+          gh run download 48952572549 --repo "$GITHUB_REPOSITORY" --name GSE248486-gene-screen --dir .
+          test -f metadata.csv
+          mkdir -p out
+          cp metadata.csv out/
+      - name: Author expression matrix
+        run: |
+          curl -fL --retry 5 --retry-all-errors --connect-timeout 30 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE248nnn/GSE248486/suppl/GSE248486_Ye-ZNF750i-Normalized_counts.txt.gz -o source.tsv.gz
+          gzip -t source.tsv.gz
+          sha256sum source.tsv.gz > out/source_sha256.txt
+          gzip -dc source.tsv.gz | head -c 4000 || true
+      - name: Fit and check scale
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends r-base r-bioc-limma r-cran-statmod
+          set -o pipefail
+          Rscript scripts/znf750_challenge.R 2>&1 | tee out/refit.log
+      - name: Harmonized comparison
+        run: |
+          curl -fL --retry 5 --retry-all-errors https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2025.1.Hs/h.all.v2025.1.Hs.symbols.gmt -o hallmark.gmt
+          sha256sum hallmark.gmt >> out/source_sha256.txt
+          pip install numpy pandas scipy statsmodels gseapy==1.1.10
+          set -o pipefail
+          python -u scripts/znf750_challenge_compare.py 2>&1 | tee out/compare.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: znf750-challenge-comparison
+          path: |
+            out/
+            source.tsv.gz
+          retention-days: 30
