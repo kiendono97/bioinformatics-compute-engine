@@ -1,0 +1,43 @@
+name: Non-HPV PolyIC time course versus Liu controls
+on:
+  push:
+    branches: [analysis/polyic-timecourse-context-20261213]
+    paths: ['.github/workflows/polyic-timecourse-context.yml','scripts/polyic_timecourse_context.R','scripts/polyic_timecourse_context.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: polyic-timecourse-context
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve Liu and Meng existing artifacts
+        run: |
+          gh run download 49013261801 --repo "$GITHUB_REPOSITORY" --name znf750-challenge-comparison --dir liu
+          gh run download 48952572549 --repo "$GITHUB_REPOSITORY" --name GSE129346-gene-screen --dir meng
+          mkdir -p out
+          sha256sum liu/source.tsv.gz meng/expression.csv > out/source_sha256.txt
+      - name: Fit time course
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends r-base r-bioc-geoquery r-bioc-limma r-cran-statmod
+          set -o pipefail
+          Rscript scripts/polyic_timecourse_context.R 2>&1 | tee out/refit.log
+      - name: Compare controls and time course
+        run: |
+          pip install pandas numpy scipy
+          set -o pipefail
+          python -u scripts/polyic_timecourse_context.py 2>&1 | tee out/compare.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: non-HPV-timecourse-comparison
+          path: out/
+          retention-days: 30
