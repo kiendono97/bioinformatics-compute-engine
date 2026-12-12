@@ -12,6 +12,7 @@ names(title) <- rownames(p)
 panels <- list(GSN=c("GSN","ZNF750","KLF4","KDM1A","RCOR1","YBX1"),PRR=c("TLR3","IFIH1","DDX58","EIF2AK2","AIM2","CGAS","TMEM173","MAVS","TICAM1"),IFN=c("IFNB1","IFIT1","IFIT2","IFIT3","ISG15","MX1","OAS1","STAT1","STAT2","IRF7","CXCL10","RSAD2"),inflammation=c("IL6","CXCL8","IL15","IL23A","IL36G","IL1B","TNF","CCL5","CCL20","CXCL1","NFKBIA","TNFAIP3","PTGS2"),ISR=c("ATF4","DDIT3","PPP1R15A","ASNS","TRIB3","CHAC1","ATF3","SESN2","SLC7A11","CEBPB","PSAT1","PHGDH","EIF2AK2","EIF2AK3","EIF2S1","PPP1R15B"),UPR=c("HSPA5","HSP90B1","DNAJB9","EDEM1","HERPUD1","PDIA4","PDIA6","CANX","CALR","XBP1","ERN1","ATF6","SEL1L","DERL1"),differentiation=c("KRT5","KRT14","KRT1","KRT10","IVL","FLG","LOR","DSG1","TGM1","SPINK5","ZNF750","KLF4"),actin=c("GSN","CFL1","PFN1","ACTB","ACTG1","CAPG","LIMK1","SSH1","ARPC2","VASP"))
 if(acc %in% c("GSE129346","GSE248486")){
   file <- paste0(acc,"_raw_counts_GRCh38.p13_NCBI.tsv.gz")
+  if(acc=="GSE248486") { print(p[,intersect(c("title","supplementary_file","characteristics_ch1"),names(p)),drop=FALSE]); print(getGEOSuppFiles(acc,fetch_files=FALSE)); }
   download.file(paste0("https://www.ncbi.nlm.nih.gov/geo/download/?type=rnaseq_counts&acc=",acc,"&format=file&file=",file),file,mode="wb",quiet=TRUE)
   d <- read.delim(gzfile(file),check.names=FALSE)
   stopifnot(nrow(d)>1000,all(rownames(p) %in% names(d)))
@@ -66,11 +67,13 @@ if(acc %in% c("GSE129346","GSE248486")){
     stopifnot(!anyNA(g),length(unique(donor))==4,all(table(donor,g)==1))
     design <- model.matrix(~0+factor(g)+factor(donor))
     colnames(design)[1:3] <- levels(factor(g))
+    colnames(design) <- make.names(colnames(design),unique=TRUE)
     fit <- contrasts.fit(lmFit(m,design),makeContrasts(h4-zero,h24-zero,levels=design))
     fit <- eBayes(fit,robust=TRUE)
     fits <- list(h4=list(fit=fit,coef=1),h24=list(fit=fit,coef=2))
   }
 }
+print(data.frame(sample=colnames(m),group=g)); print(summary(as.vector(m))); print(cor(m,use="pairwise.complete.obs")); print(summary(prcomp(t(m),scale.=FALSE)))
 write.csv(data.frame(id=rownames(m),symbol=as.character(symbols),m,check.names=FALSE),"results/expression.csv",row.names=FALSE)
 for(nm in names(fits)){
   z <- fits[[nm]]
@@ -79,7 +82,7 @@ for(nm in names(fits)){
   write.csv(tab,paste0("results/",nm,"_all.csv"))
   target <- tab[!is.na(tab$symbol)&tab$symbol %in% unlist(panels),]
   write.csv(target,paste0("results/",nm,"_panel.csv"))
-  print(target[target$symbol %in% c("GSN","ZNF750","EIF2AK2","ATF4","DDIT3","PPP1R15A","HSPA5","XBP1","IFNB1","CXCL10","IL6"),c("symbol","logFC","P.Value","adj.P.Val")])
+  print(target[,c("symbol","logFC","P.Value","adj.P.Val")])
   # Choose the highest average-expression representative, not the most significant probe.
   tt <- tab[!is.na(tab$symbol)&nzchar(tab$symbol)&is.finite(tab$t),]
   tt <- tt[order(tt$AveExpr,decreasing=TRUE),]; tt <- tt[!duplicated(tt$symbol),]
