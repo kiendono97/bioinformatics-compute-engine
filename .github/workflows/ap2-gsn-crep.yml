@@ -1,0 +1,121 @@
+name: AP2 regulatory overlap and perturbation
+on:
+  push:
+    branches: [analysis/ap2-gsn-crep-20261213]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  overlap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gsn-crep-cutrun-atlas
+          run-id: 49079908557
+          github-token: ${{ github.token }}
+          path: atlas
+      - uses: actions/download-artifact@v4
+        with:
+          name: crep-e82-cutrun-atlas
+          run-id: 49079156791
+          github-token: ${{ github.token }}
+          path: crep
+      - name: Exact peak interval intersections
+        run: |
+          mkdir -p results /tmp/peaks
+          curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE57nnn/GSE57702/suppl/GSE57702_RAW.tar -o /tmp/peaks.tar
+          tar xf /tmp/peaks.tar -C /tmp/peaks
+          python - <<'PY'
+          import csv,gzip,glob,os,collections
+          def read(d,n):return list(csv.DictReader(open(glob.glob(d+'/**/'+n,recursive=True)[0]),delimiter='\t'))
+          targets={'E32':('chr1',204412028,204413561,30872),'E82':('chr1',204462434,204463336,30872),'Hub3':('chr9',124039500,124041000,-2762278),'GSN_late':('chr9',124088000,124090000,-2762278),'P2_gain':('chr9',124065500,124067500,-2762278)}
+          old=[]
+          for fn in glob.glob('/tmp/peaks/*.gz'):
+              tf=os.path.basename(fn).split('_')[2]
+              for l in gzip.open(fn,'rt'):
+                  a=l.split()
+                  try:s,e=int(a[1]),int(a[2])
+                  except (ValueError,IndexError):continue
+                  old.append((tf,a[0],s,e))
+          rows=[];counts=[]
+          for n,(chrom,s,e,offset) in targets.items():
+              d='crep' if chrom=='chr1' else 'atlas'
+              rr=read(d,'overlap.tsv');mm=read(d,'manifest.tsv')
+              candidates=set()
+              for r in rr:
+                  if r['tf'] not in ['TFAP2A','CJUN','KLF4','KLF5','SP3']:continue
+                  if chrom=='chr9' and r['region']!='GSN_local_landscape':continue
+                  a,b=int(r['hg38_start'])-offset,int(r['hg38_end'])-offset
+                  if a<e and b>s:candidates.add((r['tf'],r['state'],r['gsm'],a,b))
+              for tf in ['TFAP2A','CJUN','KLF4','KLF5','SP3']:
+                  for state in ['Prog','Day4']:
+                      den={r['gsm'] for r in mm if r['tf']==tf and r['state']==state and r['status']=='OK'}
+                      hit={x[2] for x in candidates if x[:2]==(tf,state)}
+                      for partner in ['ZNF750','KLF4','RCOR1','LSD1']:
+                          pairs=[]
+                          for x in candidates:
+                              if x[:2]!=(tf,state):continue
+                              for p,c,ps,pe in old:
+                                  if p==partner and c==chrom and min(x[4],pe,e)>max(x[3],ps,s):
+                                      pairs.append(x[2]);rows.append([n,tf,state,x[2],x[3],x[4],partner,ps,pe,min(x[4],pe,e)-max(x[3],ps,s)])
+                          counts.append([n,tf,state,partner,len(set(pairs)),len(hit),len(den)])
+                          if pairs or (tf=='TFAP2A' and partner in ['KLF4','ZNF750']):print('EXACT',*counts[-1],flush=True)
+              for p,c,ps,pe in old:
+                  if c==chrom and ps<e and pe>s:print('OLD_PEAK',n,p,ps,pe,flush=True)
+          for name,head,data in [('pairs',['region','TF','state','GSM','peak_start','peak_end','partner','partner_start','partner_end','overlap_bp'],rows),('summary',['region','TF','state','partner','n_overlap','n_region_hit','n_success'],counts)]:
+              with open('results/'+name+'.tsv','w') as f:w=csv.writer(f,delimiter='\t');w.writerow(head);w.writerows(data)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-ap2-overlap
+          path: results/
+  expression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Download STAR gene counts and annotations
+        run: |
+          mkdir -p counts results
+          curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE226nnn/GSE226045/suppl/GSE226045_RAW.tar -o /tmp/counts.tar
+          tar xf /tmp/counts.tar -C counts
+          curl -fLsS --retry 3 https://ftp.ensembl.org/pub/release-75/gtf/homo_sapiens/Homo_sapiens.GRCh37.75.gtf.gz -o /tmp/genes.gtf.gz
+          ls counts
+      - name: Install DESeq2
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq r-bioc-deseq2
+      - name: Compare siTFAP2A versus matched siControl under TCDD
+        run: |
+          cat > /tmp/run.R <<'RS'
+          library(DESeq2)
+          fs <- list.files("counts",full.names=TRUE)
+          sel <- grepl("siTFAP2A|siControl|siCTRL|siCT[Rr]",basename(fs),ignore.case=TRUE) & grepl("TCDD",basename(fs),ignore.case=TRUE)
+          fs <- fs[sel]
+          print(fs)
+          stopifnot(length(fs)>=4)
+          grp <- factor(ifelse(grepl("siTFAP2A",fs,ignore.case=TRUE),"KD","CTL"),levels=c("CTL","KD"))
+          stopifnot(all(table(grp)>=2))
+          x <- lapply(fs,function(f)read.delim(f,header=FALSE))
+          stopifnot(all(sapply(x,function(y)identical(y[,1],x[[1]][,1]))))
+          mat <- sapply(x,function(y)y[,2]);rownames(mat)<-x[[1]][,1];colnames(mat)<-basename(fs)
+          mat<-mat[!grepl("^N_",rownames(mat)),,drop=FALSE]
+          d<-DESeqDataSetFromMatrix(mat,data.frame(group=grp,row.names=colnames(mat)),~group)
+          d<-d[rowSums(counts(d))>=10,];d<-DESeq(d)
+          res<-as.data.frame(results(d,contrast=c("group","KD","CTL")))
+          gtf<-readLines(gzfile("/tmp/genes.gtf.gz"))
+          gtf<-gtf[grepl("\tgene\t",gtf)]
+          ids<-sub('.*gene_id "([^"]+)".*','\\1',gtf);sym<-sub('.*gene_name "([^"]+)".*','\\1',gtf)
+          res$symbol<-sym[match(sub("\\..*","",rownames(res)),ids)]
+          res$gene_id<-rownames(res)
+          write.csv(res,"results/DESeq2_all.csv",row.names=FALSE)
+          panel<-c("TFAP2A","ZNF750","KLF4","KLF5","JUN","JUNB","SP3","SP1","AHR","CYP1A1","GSN","PPP1R15A","PPP1R15B","EDEM1","ATF4","EIF2AK2","EIF2AK3","EIF2AK4","EIF2S1","DDIT3","ASNS","ATF3","HSPA5","XBP1","ERN1","TLR3","IFIH1","DDX58","ISG15","MX1","IFIT1","CXCL10","IL6","CCL20","KRT14","KRT10","IVL","FLG","LOR","TGM1")
+          print(res[res$symbol %in% panel,c("symbol","baseMean","log2FoldChange","pvalue","padj")],row.names=FALSE)
+          sets<-list(recovery=c("PPP1R15A","PPP1R15B","PPP1CA","PPP1CB","PPP1CC","EIF2B1","EIF2B2","EIF2B3","EIF2B4","EIF2B5"),ISR=c("ATF4","DDIT3","ASNS","TRIB3","CHAC1","ATF3","SLC7A11","PSAT1","PHGDH","PPP1R15A"),IFN=c("IFIT1","IFIT2","IFIT3","ISG15","MX1","OAS1","OAS2","OAS3","RSAD2","STAT1","STAT2","IRF7"),UPR=c("HSPA5","HSP90B1","CALR","CANX","PDIA4","HERPUD1","DNAJB9","EDEM1","XBP1","ERN1","ATF6"),late_diff=c("FLG","LOR","IVL","TGM1","SPINK5","LCE1A","LCE1B","LCE1C","LCE3D","SPRR1A","SPRR2A","CNFN","KRTDAP"))
+          ok<-res[is.finite(res$stat)&!is.na(res$symbol),]
+          for(n in names(sets)){z<-ok$stat[ok$symbol %in% sets[[n]]];rest<-ok$stat[!ok$symbol %in% sets[[n]]];if(length(z)>2)print(data.frame(signature=n,n=length(z),median_stat=median(z),p=wilcox.test(z,rest)$p.value))}
+          RS
+          Rscript /tmp/run.R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tfap2a-expression
+          path: results/
