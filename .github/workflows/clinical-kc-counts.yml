@@ -1,0 +1,57 @@
+name: Patient-derived keratinocyte CReP RNA-seq
+on:
+  push:
+    branches: [analysis/psoriasis-crep-human-20261213]
+    paths: ['.github/workflows/clinical-kc-counts.yml']
+  workflow_dispatch:
+jobs:
+  counts:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pip install pandas
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq r-bioc-edger
+      - name: Download published counts and map sample IDs
+        run: |
+          mkdir -p results /tmp/ps
+          curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE107nnn/GSE107871/suppl/GSE107871_RAW.tar -o /tmp/ps.tar
+          tar -xf /tmp/ps.tar -C /tmp/ps
+          python - <<'PY'
+          import glob,pandas as pd,re
+          rows={}
+          for f in sorted(glob.glob('/tmp/ps/*')):
+              gsm=re.search(r'GSM\d+',f).group()
+              x=pd.read_csv(f,sep='\t',compression='infer')
+              if not rows: print('HEADER',x.shape,x.head(5).to_string(index=False),list(x.columns),flush=True)
+              col=next((c for c in x if re.search('count|reads',str(c),re.I)),None)
+              if col is None: raise ValueError(list(x.columns))
+              gene=next((c for c in x if re.search('symbol|gene.name',str(c),re.I)),x.columns[0])
+              rows[gsm]=x.groupby(gene)[col].sum()
+          m=pd.DataFrame(rows).fillna(0)
+          assert (m>=0).all().all() and (m%1==0).all().all()
+          print('TARGET',m.loc[m.index.astype(str).isin(['PPP1R15B','PPP1R15A','ENSG00000158615','ENSG00000087074','84919','23645'])].to_string(),flush=True)
+          m.to_csv('results/counts.tsv',sep='\t')
+          PY
+      - name: edgeR separate cultured KCs and whole skin
+        run: |
+          Rscript - <<'RS'
+          library(edgeR)
+          m<-as.matrix(read.delim("results/counts.tsv",row.names=1,check.names=FALSE))
+          targets<-c("PPP1R15A","PPP1R15B","ZNF750","KLF4","GSN","EIF2AK2","EIF2AK3","EIF2S1","ATF4","DDIT3","HSPA5","FLG","IVL","DDX58","IFIH1","CXCL10","ENSG00000158615","ENSG00000087074","84919","23645")
+          for(tissue in c("KC","skin")){
+            idx<-if(tissue=="KC") 2882390:2882401 else 2882402:2882413
+            grp<-if(tissue=="KC") c(rep("PN",4),rep("PP",4),rep("NN",4)) else c(rep(c("PP","PN"),4),rep("NN",4))
+            id<-if(tissue=="KC") c(1:4,1:4,5:8) else c(rep(1:4,each=2),5:8)
+            for(comp in list(c("PP","NN"),c("PN","NN"),c("PP","PN"))){
+              sel<-grp%in%comp; g<-factor(grp[sel],levels=rev(comp)); donor<-factor(id[sel])
+              y<-DGEList(m[,paste0("GSM",idx[sel]),drop=FALSE]); design<-if(comp[2]=="PN") model.matrix(~donor+g) else model.matrix(~g)
+              y<-y[filterByExpr(y,design),,keep.lib.sizes=FALSE]; y<-calcNormFactors(y);y<-estimateDisp(y,design);fit<-glmQLFit(y,design)
+              z<-topTags(glmQLFTest(fit,coef=ncol(design)),n=Inf)$table
+              print(paste(tissue,paste(comp,collapse="_vs_")));print(z[rownames(z)%in%targets,]); write.csv(z,paste0("results/",tissue,"_",paste(comp,collapse="_vs_"),".csv"))
+            }
+          }
+          RS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gse107871-crep
+          path: results/
