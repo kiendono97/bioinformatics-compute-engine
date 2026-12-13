@@ -1,0 +1,245 @@
+name: GSN and CReP epidermal regulatory atlas
+on:
+  push:
+    branches: [analysis/gsn-crep-regulatory-atlas-20261213]
+permissions:
+  contents: read
+jobs:
+  atlas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Install dependencies
+        run: pip install requests pyliftover
+      - name: Intersect public CUTRUN peaks with hg38 lifted E82 and contacting fragments
+        run: |
+          mkdir -p results
+          curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE84nnn/GSE84660/suppl/GSE84660_CHiC_contacts_b2g.bed.gz -o /tmp/b2g.gz
+          curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE84nnn/GSE84660/suppl/GSE84660_CHiC_contacts_b2b.bed.gz -o /tmp/b2b.gz
+          curl -fLsS --retry 3 https://hgdownload.soe.ucsc.edu/goldenPath/hg19/database/refGene.txt.gz -o /tmp/ref.gz
+          curl -fLsS --retry 3 https://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38.over.chain.gz -o /tmp/chain.gz
+          python - <<'PY'
+          import requests,gzip,re,csv,collections,concurrent.futures as cf,io,os
+          from pyliftover import LiftOver
+          lo=LiftOver('/tmp/chain.gz')
+          old={'E82_core':(204462434,204463336),'E82_fragment1':(204459112,204462956),'E82_fragment2':(204462957,204467369),'E32_core':(204412074,204413539),'promoter_bait':(204378332,204383548),'E68_core':(204448442,204449590)}
+          old={k:('chr1',*v) for k,v in old.items()}
+          old.update({'GSN_P1_bait':('chr9',124024687,124031083),'GSN_P2_bait':('chr9',124061754,124068700),'GSN_Hub3_fragment':('chr9',124035545,124042666),'GSN_P1_TSS_window':('chr9',124029439,124031439)})
+          # Resolve canonical plasma transcript and every GSN TSS from actual RefSeq annotation.
+          tss=set()
+          with gzip.open('/tmp/ref.gz','rt') as f:
+              for l in f:
+                  v=l.rstrip().split('\t')
+                  if len(v)>12 and v[12]=='GSN' and v[2]=='chr9':
+                      p=int(v[4]) if v[3]=='+' else int(v[5])-1
+                      print('GSN_REFSEQ',v[1],v[3],p,v[4],v[5],flush=True)
+                      tss.add(p)
+                      if v[1].split('.')[0]=='NM_000177':old['GSN_pGSN_RefSeq_TSS_window']=('chr9',p-1000,p+1000)
+          # published bait contacts, separately for P1/P2 and all annotated GSN TSS
+          contacts=[]
+          for typ in ['b2g','b2b']:
+              with gzip.open('/tmp/'+typ+'.gz','rt') as f:
+                  for l in f:
+                      v=l.strip().split()
+                      try:c1,s1,e1,c2,s2,e2=v[0],int(v[1]),int(v[2]),v[3],int(v[4]),int(v[5])
+                      except (ValueError,IndexError):continue
+                      pairs=[(c1,s1,e1,c2,s2,e2)]
+                      if typ=='b2b':pairs.append((c2,s2,e2,c1,s1,e1))
+                      for c,s,e,dc,ds,de in pairs:
+                          if c!='chr9':continue
+                          labels=[]
+                          for p in ['GSN_P1_bait','GSN_P2_bait']:
+                              _,ps,pe=old[p]
+                              if s==ps and e==pe:labels.append(p)
+                          if any(s<=p<e for p in tss):labels.append('GSN_RefSeq_TSS')
+                          if not labels:continue
+                          name='contact_'+v[6]+'_'+str(ds)
+                          old[name]=(dc,ds,de)
+                          contacts.append([name,';'.join(labels),c,s,e,dc,ds,de,*v[6:]])
+          with open('results/gsn_contacts.tsv','w') as f:
+              w=csv.writer(f,delimiter='\t');w.writerow(['region','bait_labels','bait_chr','bait_start','bait_end','partner_chr','partner_start','partner_end','contact_id','original_fields...']);w.writerows(contacts)
+          # exhaustive regional peaks, independent of whether a named historical hub coordinate is recovered
+          old['GSN_local_landscape']=('chr9',123900000,124250000)
+          regions={}
+          for k,(c,s,e) in old.items():
+              a,b=lo.convert_coordinate(c,s),lo.convert_coordinate(c,e-1)
+              if len(a)!=1 or len(b)!=1 or a[0][0]!=b[0][0] or a[0][2]!=b[0][2] or abs(abs(b[0][1]-a[0][1])-(e-s-1))>max(100,(e-s)*.1):
+                  print('LIFT_FAILED',k,c,s,e,flush=True);continue
+              regions[k]=(a[0][0],min(a[0][1],b[0][1]),max(a[0][1],b[0][1])+1)
+              if not k.startswith('contact_'):print('LIFT',k,old[k],regions[k],flush=True)
+          with open('results/regions.tsv','w') as f:
+              w=csv.writer(f,delimiter='\t');w.writerow(['region','hg19_chrom','hg19_start','hg19_end','hg38_chrom','hg38_start','hg38_end']);w.writerows([k,*old[k],*v] for k,v in regions.items())
+          bychr=collections.defaultdict(list)
+          for k,(c,s,e) in regions.items():bychr[c].append((k,s,e))
+          print('CONTACT_COUNT',len(contacts),'LIFTED_REGIONS',len(regions),flush=True)
+          base='https://ftp.ncbi.nlm.nih.gov/geo/series/GSE255nnn/GSE255543/'
+          resp=requests.get(base+'soft/GSE255543_family.soft.gz',timeout=120);resp.raise_for_status()
+          soft=gzip.decompress(resp.content).decode(errors='replace')
+          # GEO family SOFT may omit individual supplementary file URLs.
+          sections=soft.split('^SAMPLE = ')[1:]
+          print('SOFT_SECTIONS',len(sections),soft[:500],flush=True)
+          def discover(section):
+              gsm=section.splitlines()[0].strip()
+              title=re.search(r'^!Sample_title = (.+)$',section,re.M)
+              urls=re.findall(r'^!Sample_supplementary_file(?:_\d+)? = (.+)$',section,re.M)
+              if not any('peak' in u.lower() and u.lower().endswith('.bed.gz') for u in urls):
+                  base=f'https://ftp.ncbi.nlm.nih.gov/geo/samples/{gsm[:-3]}nnn/{gsm}/suppl/'
+                  try:
+                      r=requests.get(base,timeout=45);r.raise_for_status()
+                      urls=[base+x for x in re.findall(r'href="([^"]+)"',r.text)]
+                  except Exception as ex:
+                      print('DISCOVERY_ERROR',gsm,str(ex),flush=True);return []
+              out=[]
+              for url in urls:
+                  if not re.search(r'peak.*\.bed\.gz$',url,re.I):continue
+                  name=url.rsplit('/',1)[-1]
+                  m=re.match(r'GSM\d+_(.+?)_(Prog|Day4)_',name,re.I)
+                  if not m:
+                      print('UNPARSED',gsm,name,flush=True);continue
+                  tf,state=m.groups()
+                  out.append((gsm,tf,state,title.group(1) if title else '',url.replace('ftp://','https://')))
+              return out
+          with cf.ThreadPoolExecutor(max_workers=16) as pool:
+              samples=[x for v in pool.map(discover,sections) for x in v]
+          print('MANIFEST',len(samples),'TFs',sorted(set(s[1] for s in samples)),flush=True)
+          assert len(samples)>100
+          def run(x):
+              gsm,tf,state,title,url=x
+              for attempt in range(3):
+                  try:
+                      r=requests.get(url,timeout=60);r.raise_for_status()
+                      data=gzip.decompress(r.content).decode()
+                      hits=[]
+                      n=0
+                      for line in data.splitlines():
+                          a=line.split('\t')
+                          if len(a)<3 or a[0].startswith('#'):continue
+                          try:s,e=int(a[1]),int(a[2])
+                          except ValueError:continue
+                          n+=1
+                          if a[0] not in bychr:continue
+                          for k,rs,re_ in bychr[a[0]]:
+                              overlap=min(e,re_)-max(s,rs)
+                              if overlap>0:hits.append([gsm,tf,state,k,s,e,overlap,'|'.join(a[3:]),a[0]])
+                      return [gsm,tf,state,title,url,n,'OK'],hits
+                  except Exception as ex:err=str(ex)
+              return [gsm,tf,state,title,url,0,'ERROR '+err],[]
+          with cf.ThreadPoolExecutor(max_workers=16) as pool:
+              records=list(pool.map(run,samples))
+          manifest=[a for a,b in records];hits=[r for a,b in records for r in b]
+          for fn,header,rows in [('manifest',['gsm','tf','state','title','url','n_peaks','status'],manifest),('overlap',['gsm','tf','state','region','hg38_start','hg38_end','overlap_bp','peak_metadata','chrom'],hits)]:
+              with open('results/'+fn+'.tsv','w') as f:w=csv.writer(f,delimiter='\t');w.writerow(header);w.writerows(rows)
+          summary=[]
+          for (tf,state) in sorted(set((r[1],r[2]) for r in manifest)):
+              ok={r[0] for r in manifest if r[1:3]==[tf,state] and r[6]=='OK'}
+              row=[tf,state,len(ok)]
+              for k in regions:
+                  row.append(len({r[0] for r in hits if r[1:3]==[tf,state] and r[3]==k}))
+              summary.append(row);print('SUMMARY',tf,state,len(ok),';'.join(k+':'+str(n) for k,n in zip(regions,row[3:]) if not k.startswith('contact_')),flush=True)
+          print('ERRORS',sum(r[6]!='OK' for r in manifest),flush=True)
+          for c in contacts:
+              k=c[0]
+              if k not in regions:continue
+              counts=collections.Counter((r[1],r[2]) for r in hits if r[3]==k)
+              if counts:print('GSN_CONTACT_TF',k,c[1],c[5:8],dict(counts),flush=True)
+          with open('results/summary.tsv','w') as f:w=csv.writer(f,delimiter='\t');w.writerow(['tf','state','n_success',*regions]);w.writerows(summary)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gsn-crep-cutrun-atlas
+          path: results/
+
+  gsn_h3k27ac:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Install analysis package
+        run: python -m pip install pyBigWig numpy requests
+      - name: Quantify 14 published hg19 signal tracks
+        run: |
+          mkdir -p results
+          python - <<'PY'
+          import pyBigWig as bw,requests,numpy as np,os,re,csv,math,concurrent.futures as cf,subprocess,json
+          samples=[]
+          for i in range(6):
+              samples.append((f'GSM{2247241+i}',f'D{[0,3,6][i%3]}',1+i//3,'timecourse'))
+          for i in range(8):
+              samples.append((f'GSM{2496159+i}',['CTLi','KLF4i','ZNF750i','EHFi'][i//2],1+i%2,'perturbation'))
+          regions={'P1_bait':(124024687,124031083),'P2_bait':(124061754,124068700),'Hub3_fragment':(124035545,124042666),'P1_TSS_window':(124029439,124031439)}
+          def process(sample):
+              gsm,group,rep,series=sample
+              parent=gsm[:-3]+'nnn'
+              base=f'https://ftp.ncbi.nlm.nih.gov/geo/samples/{parent}/{gsm}/suppl/'
+              resp=requests.get(base,timeout=60);resp.raise_for_status()
+              links=re.findall(r'href="([^"]+)"',resp.text)
+              names=[x for x in links if re.search(r'\.(bigwig|bw)$',x,re.I)]
+              assert len(names)==1,(gsm,names)
+              url=base+names[0]
+              local='/tmp/'+gsm+'.bw'
+              f=None
+              if bw.remote:
+                  try:f=bw.open(url); assert f is not None and f.isBigWig()
+                  except Exception:f=None
+              if f is None:
+                  subprocess.run(['curl','-fLsS','--retry','3',url,'-o',local],check=True)
+                  f=bw.open(local)
+              try:
+                  assert f.chroms('chr9')==141213431,(gsm,f.chroms('chr1'))
+                  hdr=f.header(); denom=hdr['sumData']; assert denom>0
+                  rows=[]
+                  def calc(s,e):
+                      v=np.asarray(f.values('chr1',s,e,numpy=True),dtype=float)
+                      mask=np.isfinite(v)
+                      return float(np.nan_to_num(v,nan=0.).mean()),float(mask.mean()),float(np.nanmax(v)) if mask.any() else 0.
+                  for name,(s,e) in regions.items():
+                      raw,covered,mx=calc(s,e)
+                      rows.append([gsm,group,rep,series,name,s,e,raw,raw*1e9/denom,covered,mx,denom,url])
+                  bins=[]
+                  for s in range(123900000,124250000,500):
+                      raw,cov,mx=calc(s,s+500)
+                      bins.append([gsm,group,rep,series,s,s+500,raw,raw*1e9/denom,cov])
+                  print('TRACK',gsm,group,rep,'sumData',denom,'Hub3_fragment',next(r[7:11] for r in rows if r[4]=='Hub3_fragment'),flush=True)
+                  return rows,bins
+              finally:
+                  f.close()
+                  if os.path.exists(local):os.unlink(local)
+          with cf.ThreadPoolExecutor(max_workers=4) as ex:
+              results=list(ex.map(process,samples))
+          rows=[r for a,b in results for r in a]; bins=[r for a,b in results for r in b]
+          for fn,header,data in [('regions',['gsm','group','rep','series','region','start','end','raw_mean','coverage_norm_1e9','covered_fraction','max_raw','genome_sumData','source'],rows),('locus_bins',['gsm','group','rep','series','start','end','raw_mean','coverage_norm_1e9','covered_fraction'],bins)]:
+              with open('results/'+fn+'.tsv','w') as f:w=csv.writer(f,delimiter='\t');w.writerow(header);w.writerows(data)
+          # Rank fixed bins by minimum replicate-direction effect and absolute D6 signal; not de novo ATAC calls.
+          rankings=[]
+          for st in range(123900000,124250000,500):
+              x={g:[r[7] for r in bins if r[1]==g and r[4]==st] for g in ['D0','D3','D6','CTLi','KLF4i','ZNF750i','EHFi']}
+              def lr(a,b):return float(np.log2((np.mean(x[a])+.1)/(np.mean(x[b])+.1)))
+              rankings.append([st,st+500,*[float(np.mean(x[g])) for g in x],lr('D6','D0'),lr('ZNF750i','CTLi'),lr('KLF4i','CTLi'),lr('EHFi','CTLi'),min(np.log2((np.array(x['D6'])+.1)/(np.array(x['D0'])+.1)))])
+          with open('results/gsn_ranked_bins.tsv','w') as f:
+              w=csv.writer(f,delimiter='\t');w.writerow(['start','end','D0','D3','D6','CTLi','KLF4i','ZNF750i','EHFi','D6_D0','ZNF_CTL','KLF_CTL','EHF_CTL','min_rep_D6_D0']);w.writerows(rankings)
+          for row in sorted([r for r in rankings if r[4]>=2 and r[-1]>0],key=lambda r:r[9],reverse=True)[:20]:print('TOP_D6_GAIN',row,flush=True)
+          for row in sorted([r for r in rankings if r[7]>=2],key=lambda r:r[10],reverse=True)[:15]:print('TOP_ZNF_GAIN',row,flush=True)
+          groups=['D0','D3','D6','CTLi','KLF4i','ZNF750i','EHFi']
+          contrasts=[('D3','D0'),('D6','D0'),('D6','D3'),('KLF4i','CTLi'),('ZNF750i','CTLi'),('EHFi','CTLi')]
+          summary=[]; changes=[]
+          for reg in regions:
+              means={}
+              for g in groups:
+                  rr=[r for r in rows if r[1]==g and r[4]==reg]
+                  vs=[r[8] for r in rr]; raw=[r[7] for r in rr]; means[g]=np.mean(vs)
+                  summary.append([reg,g,*vs,float(np.mean(vs)),*raw,float(np.mean(raw))])
+              print('REGION',reg,'norm_group_means',json.dumps({g:round(float(means[g]),5) for g in groups}),flush=True)
+              for a,b in contrasts:
+                  ra=[r for r in rows if r[1]==a and r[4]==reg];rb=[r for r in rows if r[1]==b and r[4]==reg]
+                  log=lambda x,y:math.log2(x/y) if x>0 and y>0 else None
+                  c=log(means[a],means[b]); raw=log(np.mean([r[7] for r in ra]),np.mean([r[7] for r in rb]))
+                  changes.append([reg,a,b,c,raw,log(ra[0][8],rb[0][8]),log(ra[1][8],rb[1][8])])
+                  print('CONTRAST',reg,a,b,'log2_norm/raw/rep1/rep2',changes[-1][3:],flush=True)
+          for fn,header,data in [('group_summary',['region','group','norm_rep1','norm_rep2','norm_mean','raw_rep1','raw_rep2','raw_mean'],summary),('contrasts',['region','test','reference','log2_norm_ratio_of_means','log2_raw_ratio_of_means','log2_rep_index1','log2_rep_index2'],changes)]:
+              with open('results/'+fn+'.tsv','w') as f:w=csv.writer(f,delimiter='\t');w.writerow(header);w.writerows(data)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gsn-h3k27ac-landscape
+          path: results/
