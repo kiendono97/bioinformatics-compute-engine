@@ -185,11 +185,11 @@ jobs:
                   subprocess.run(['curl','-fLsS','--retry','3',url,'-o',local],check=True)
                   f=bw.open(local)
               try:
-                  assert f.chroms('chr9')==141213431,(gsm,f.chroms('chr1'))
+                  assert f.chroms('chr9')==141213431,(gsm,f.chroms('chr9'))
                   hdr=f.header(); denom=hdr['sumData']; assert denom>0
                   rows=[]
                   def calc(s,e):
-                      v=np.asarray(f.values('chr1',s,e,numpy=True),dtype=float)
+                      v=np.asarray(f.values('chr9',s,e,numpy=True),dtype=float)
                       mask=np.isfinite(v)
                       return float(np.nan_to_num(v,nan=0.).mean()),float(mask.mean()),float(np.nanmax(v)) if mask.any() else 0.
                   for name,(s,e) in regions.items():
