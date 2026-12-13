@@ -42,7 +42,11 @@ jobs:
                   p=int(a[4]) if a[3]=='+' else int(a[5])-1
                   all_tss.append([a[12],a[1],a[2],a[3],p])
                   if a[1].split('.')[0]==canonical[a[12]]:anchors[a[12]]=(a[2],p,a[3])
-          assert set(anchors)==set(canonical),anchors
+          assert {'ZNF750','KLF4'}<=set(anchors),anchors
+          if 'TFAP2A' not in anchors:
+              print('TFAP2A_CANONICAL_UNAVAILABLE', [r for r in all_tss if r[0]=='TFAP2A'],flush=True)
+              # Do not silently substitute a different isoform for canonical TSS.
+              # Reciprocal screen is optional; retain all annotated TFAP2A TSS in transcript output.
           save('transcripts',['gene','transcript','chrom','strand','tss0'],all_tss)
           print('ANCHORS',anchors,flush=True)
           reg={};contacts=[];lo=LiftOver('/tmp/chain.gz')
