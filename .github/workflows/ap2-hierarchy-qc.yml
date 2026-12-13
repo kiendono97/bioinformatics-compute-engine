@@ -1,0 +1,223 @@
+name: AP2 hierarchy statistical audit
+on:
+  push:
+    branches: [analysis/ap2-hierarchy-qc-20261213]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  hierarchy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: crep-e82-cutrun-atlas
+          run-id: 49079156791
+          github-token: ${{ github.token }}
+          path: atlas
+      - run: pip install requests pyliftover numpy pyBigWig
+      - name: Resolve promoter TSS and correctly oriented capture contacts
+        run: |
+          mkdir -p results /tmp/peaks
+          curl -fLsS --retry 3 https://hgdownload.soe.ucsc.edu/goldenPath/hg19/database/refGene.txt.gz -o /tmp/ref.gz
+          curl -fLsS --retry 3 https://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38.over.chain.gz -o /tmp/chain.gz
+          for t in b2g b2b; do
+            curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE84nnn/GSE84660/suppl/GSE84660_CHiC_contacts_$t.bed.gz -o /tmp/$t.gz
+          done
+          curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE57nnn/GSE57702/suppl/GSE57702_RAW.tar -o /tmp/peaks.tar
+          tar xf /tmp/peaks.tar -C /tmp/peaks
+          python - <<'PY'
+          import csv,gzip,glob,collections,os,json
+          from pyliftover import LiftOver
+          def save(name,header,rows):
+              with open('results/'+name+'.tsv','w') as f:
+                  w=csv.writer(f,delimiter='\t');w.writerow(header);w.writerows(rows)
+          canonical={'ZNF750':'NM_024702','KLF4':'NM_004235','TFAP2A':'NM_003220'}
+          anchors={};all_tss=[]
+          with gzip.open('/tmp/ref.gz','rt') as f:
+              for l in f:
+                  a=l.rstrip().split('\t')
+                  if len(a)<13 or a[12] not in canonical or '_' in a[2]:continue
+                  p=int(a[4]) if a[3]=='+' else int(a[5])-1
+                  all_tss.append([a[12],a[1],a[2],a[3],p])
+                  if a[1].split('.')[0]==canonical[a[12]]:anchors[a[12]]=(a[2],p,a[3])
+          assert {'ZNF750','KLF4'}<=set(anchors),anchors
+          for g,tx,c,strand,p in all_tss:
+              if g=='TFAP2A':anchors[g+'_'+tx]=(c,p,strand)
+          if 'TFAP2A' not in anchors:
+              print('TFAP2A_CANONICAL_UNAVAILABLE', [r for r in all_tss if r[0]=='TFAP2A'],flush=True)
+              # Do not silently substitute a different isoform for canonical TSS.
+              # Reciprocal screen is optional; retain all annotated TFAP2A TSS in transcript output.
+          save('transcripts',['gene','transcript','chrom','strand','tss0'],all_tss)
+          print('ANCHORS',anchors,flush=True)
+          reg={};contacts=[];lo=LiftOver('/tmp/chain.gz')
+          for gene,(c,p,strand) in anchors.items():
+              reg[gene+'_TSS1kb']=(c,p-1000,p+1000)
+              reg[gene+'_proximal']=(c,p-2000,p+500) if strand=='+' else (c,p-499,p+2001)
+              reg[gene+'_local100kb']=(c,p-100000,p+100000)
+          for typ in ['b2g','b2b']:
+              with gzip.open('/tmp/'+typ+'.gz','rt') as f:
+                  for l in f:
+                      a=l.strip().split()
+                      try:c1,s1,e1,c2,s2,e2=a[0],int(a[1]),int(a[2]),a[3],int(a[4]),int(a[5])
+                      except (ValueError,IndexError):
+                          print('HEADER',typ,l[:500],flush=True);continue
+                      for side,c,s,e,dc,ds,de in [(1,c1,s1,e1,c2,s2,e2),(2,c2,s2,e2,c1,s1,e1)]:
+                          for g,(ch,p,strand) in anchors.items():
+                              if ch!=c or not s<=p<e:continue
+                              role='bait' if side==1 or typ=='b2b' else 'other_end_only'
+                              k=g+'_'+a[6]+'_side'+str(side)
+                              reg[k]=(dc,ds,de)
+                              contacts.append([k,g,typ,a[6],side,role,c,s,e,dc,ds,de,'|'.join(a[7:])])
+          save('contacts',['region','gene','type','id','side','role','anchor_chr','anchor_start','anchor_end','partner_chr','partner_start','partner_end','tail'],contacts)
+          print('CONTACT_COUNTS',dict(collections.Counter((r[1],r[5]) for r in contacts)),flush=True)
+          regions={}
+          for k,(c,s,e) in reg.items():
+              a,b=lo.convert_coordinate(c,s),lo.convert_coordinate(c,e-1)
+              if len(a)!=1 or len(b)!=1 or a[0][0]!=b[0][0] or a[0][2]!=b[0][2] or abs(abs(b[0][1]-a[0][1])-(e-s-1))>max(100,(e-s)*.1):
+                  print('LIFT_FAILED',k,c,s,e,flush=True);continue
+              regions[k]=(a[0][0],min(a[0][1],b[0][1]),max(a[0][1],b[0][1])+1)
+          save('regions',['region','hg19_chr','hg19_start','hg19_end','hg38_chr','hg38_start','hg38_end'],[[k,*reg[k],*v] for k,v in regions.items()])
+          bychr=collections.defaultdict(list)
+          for k,(c,s,e) in regions.items():bychr[c].append((k,s,e))
+          old=[]
+          for fn in glob.glob('/tmp/peaks/**/*.gz',recursive=True):
+              tf=os.path.basename(fn).split('_')[2]
+              for l in gzip.open(fn,'rt'):
+                  a=l.split()
+                  try:s,e=int(a[1]),int(a[2])
+                  except (IndexError,ValueError):continue
+                  for k,(c,rs,re) in reg.items():
+                      if not k.endswith('local100kb') and c==a[0] and s<re and e>rs:old.append([k,tf,c,s,e])
+          save('boxer_peaks',['region','tf','chrom','start','end'],old)
+          PY
+      - name: Quantitative TFAP2A RPM at defined loci and reciprocal Boxer binding
+        run: |
+          python - <<'PY'
+          import csv,gzip,glob,os,collections,requests,concurrent.futures as cf,time,re,subprocess,pyBigWig as bw,numpy as np
+          from pyliftover import LiftOver
+          def read(n):return list(csv.DictReader(open(n),delimiter='\t'))
+          def save(n,h,r):
+              with open('results/'+n+'.tsv','w') as f:
+                  w=csv.writer(f,delimiter='\t');w.writerow(h);w.writerows(r)
+          rr=read('results/regions.tsv');old=read('results/boxer_peaks.tsv');contacts=read('results/contacts.tsv')
+          for r in old:
+              if r['region'].startswith('TFAP2A') and ('TSS' in r['region'] or 'proximal' in r['region']):print('RECIPROCAL_PROMOTER',r,flush=True)
+          for c in contacts:
+              if c['gene'].startswith('TFAP2A'):
+                  hit=[(r['tf'],r['start'],r['end']) for r in old if r['region']==c['region']]
+                  if hit:print('RECIPROCAL_CONTACT',c['gene'],c['id'],c['role'],c['partner_chr'],c['partner_start'],c['partner_end'],hit,flush=True)
+          # Fixed windows, including previously selected downstream elements, no sample-specific peak boundaries.
+          lo=LiftOver('/tmp/chain.gz')
+          for n,c,s,e in [('CReP_E32','chr1',204412074,204413539),('CReP_E82','chr1',204462434,204463336),('GSN_Hub3','chr9',124039500,124041000),('GSN_late','chr9',124088000,124090000),('GSN_P2_gain','chr9',124065500,124067500)]:
+              a,b=lo.convert_coordinate(c,s),lo.convert_coordinate(c,e-1)
+              assert len(a)==len(b)==1
+              rr.append(dict(region=n,hg38_chr=a[0][0],hg38_start=min(a[0][1],b[0][1]),hg38_end=max(a[0][1],b[0][1])+1))
+          rr=[r for r in rr if not r['region'].endswith('local100kb')]
+          manifest=read(glob.glob('atlas/**/manifest.tsv',recursive=True)[0])
+          samples=[r for r in manifest if r['tf']=='TFAP2A']
+          soft=gzip.decompress(requests.get('https://ftp.ncbi.nlm.nih.gov/geo/series/GSE255nnn/GSE255543/soft/GSE255543_family.soft.gz',timeout=90).content).decode()
+          meta={x.splitlines()[0].strip():x for x in soft.split('^SAMPLE = ')[1:]}
+          def scan(r):
+              gsm=r['gsm'];sec=meta.get(gsm,'');chars=re.findall(r'^!Sample_characteristics_ch1 = (.+)$',sec,re.M);desc=re.findall(r'^!Sample_description = (.+)$',sec,re.M)
+              print('META',gsm,r['title'],chars,desc,flush=True)
+              base=f'https://ftp.ncbi.nlm.nih.gov/geo/samples/{gsm[:-3]}nnn/{gsm}/suppl/'
+              # filename base from validated peak manifest
+              url=r['url'].split('.macs2_')[0]+'.scaled.bigwig'
+              p='/tmp/'+gsm+'.bw'
+              subprocess.run(['curl','-fLsS','--retry','4',url,'-o',p],check=True)
+              f=bw.open(p);assert f.chroms('chr1')==248956422
+              out=[]
+              for a in rr:
+                  c=a['hg38_chr'];s,e=int(a['hg38_start']),int(a['hg38_end'])
+                  v=np.nan_to_num(np.asarray(f.values(c,s,e,numpy=True)),nan=0.)
+                  out.append([gsm,r['state'],r['title'],a['region'],float(v.mean()),float(v.max()),'|'.join(chars),'|'.join(desc)])
+              f.close();os.unlink(p);return out
+          rows=[]
+          with cf.ThreadPoolExecutor(max_workers=3) as pool:
+              for r in pool.map(scan,samples):rows.extend(r)
+          save('ap2_rpm',['gsm','state','title','region','mean_rpm','max_rpm','characteristics','description'],rows)
+          for a in rr:
+              k=a['region'];v={st:[r[4] for r in rows if r[3]==k and r[1]==st] for st in ['Prog','Day4']}
+              if any(v['Prog']) or any(v['Day4']):
+                  print('AP2_RPM',k, 'means',*[round(float(np.mean(v[st])),4) for st in v], 'values',v,flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ap2-reciprocal-rpm
+          path: results/
+  hic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install edgeR
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq r-bioc-edger
+      - name: Fit genome-wide paired edgeR contrasts stratified by distance
+        run: |
+          mkdir -p results
+          for t in b2g b2b; do
+            curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE84nnn/GSE84660/suppl/GSE84660_CHiC_contacts_$t.bed.gz -o /tmp/$t.gz
+          done
+          Rscript - <<'RS'
+          library(edgeR)
+          targets<-c('b2g_96332','b2g_96334','b2g_96337','b2g_96338','b2g_96340','b2g_96341','b2g_96342','b2b_44287','b2b_44256','b2g_201476','b2g_201477','b2g_201488','b2g_201501','b2b_85776','b2g_22290','b2g_22291','b2g_22295','b2b_10201','b2g_202859','b2g_202864')
+          for(typ in c('b2g','b2b')){
+            x<-read.table(gzfile(paste0('/tmp/',typ,'.gz')),sep='\t',header=FALSE,comment.char='#',quote='',fill=FALSE)
+            stopifnot(ncol(x)==15)
+            m<-as.matrix(x[,10:15]);storage.mode(m)<-'integer'
+            rownames(m)<-x[,7]
+            d<-abs((x[,2]+x[,3])/2-(x[,5]+x[,6])/2)
+            cis<-x[,1]==x[,4]
+            eligible<-apply(m,1,max)>=15 & cis
+            group<-factor(rep(c('D0','D3','D6'),2),levels=c('D0','D3','D6'))
+            donor<-factor(rep(1:2,each=3))
+            design<-model.matrix(~donor+group)
+            result<-list()
+            for(dist in c('near','far')){
+              keep<-eligible & if(dist=='near') d<=150000 else d>150000
+              y<-DGEList(m[keep,,drop=FALSE]);y<-calcNormFactors(y)
+              y<-estimateDisp(y,design,robust=TRUE)
+              fit<-glmQLFit(y,design,robust=TRUE)
+              for(coef in c('groupD3','groupD6')){
+                t<-topTags(glmQLFTest(fit,coef=coef),n=Inf,sort.by='none')$table
+                t$id<-rownames(t);t$distance_stratum<-dist;t$contrast<-coef
+                result[[paste(dist,coef)]]<-t
+              }
+            }
+            z<-do.call(rbind,result);write.csv(z,paste0('results/',typ,'_edgeR.csv'),row.names=FALSE)
+            print(data.frame(id=x[ x[,7]%in%targets,7],max_reads=apply(m[x[,7]%in%targets,,drop=FALSE],1,max),eligible=eligible[x[,7]%in%targets]))
+            print(z[z$id%in%targets,c('id','contrast','logFC','PValue','FDR','distance_stratum')],row.names=FALSE)
+          }
+          RS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hic-edger-audit
+          path: results/
+  published:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pip install pandas openpyxl requests
+      - name: Recover author differential tables and original scaled H3 coverage
+        run: |
+          mkdir -p results
+          python - <<'PY'
+          import requests,zipfile,io,os,pandas as pd
+          urls=['https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5715812/supplementaryFiles','https://www.ebi.ac.uk/europepmc/webservices/rest/PMC5715812/supplementaryFiles?includeInlineImage=false']
+          for u in urls:
+              try:
+                  r=requests.get(u,timeout=60);r.raise_for_status();z=zipfile.ZipFile(io.BytesIO(r.content));print('ZIP',z.namelist(),flush=True)
+                  for n in z.namelist():
+                      if ('Table_3_of_7' in n or 'Table_5_of_7' in n) and n.endswith('.xlsx'):
+                          p='results/'+os.path.basename(n);open(p,'wb').write(z.read(n))
+                          for sh,x in pd.read_excel(p,sheet_name=None).items():print('AUTHOR_TABLE',n,sh,x.shape,list(x.columns),x.head(3).to_string(index=False),flush=True)
+                  break
+              except Exception as e:print('SUPPLEMENT_ERROR',str(e),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: author-differential-tables
+          path: results/
