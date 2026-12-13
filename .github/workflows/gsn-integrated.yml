@@ -1,0 +1,95 @@
+name: Integrate GSN chromatin gains with TF occupancy and contact anchors
+on:
+  push:
+    branches: [analysis/gsn-crep-integrated-20261213]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gsn-crep-cutrun-atlas
+          run-id: 49079908557
+          github-token: ${{ github.token }}
+          path: atlas
+      - uses: actions/download-artifact@v4
+        with:
+          name: gsn-h3k27ac-landscape
+          run-id: 49079908557
+          github-token: ${{ github.token }}
+          path: h3
+      - name: Verify coordinates, assign overlaps and audit contact orientation
+        run: |
+          mkdir -p results
+          curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE84nnn/GSE84660/suppl/GSE84660_CHiC_contacts_b2g.bed.gz -o /tmp/b2g.gz
+          curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE84nnn/GSE84660/suppl/GSE84660_CHiC_contacts_b2b.bed.gz -o /tmp/b2b.gz
+          python - <<'PY'
+          import csv,gzip,collections,os,glob
+          def load(dir,name):
+              paths=glob.glob(dir+'/**/'+name,recursive=True);assert len(paths)==1,(dir,name,paths)
+              return list(csv.DictReader(open(paths[0]),delimiter='\t'))
+          rr=load('atlas','regions.tsv')
+          pp=load('atlas','overlap.tsv')
+          mm=load('atlas','manifest.tsv')
+          hb=load('h3','gsn_ranked_bins.tsv')
+          norm=collections.defaultdict(set)
+          for r in mm:
+              if r['status']=='OK':norm[r['tf'],r['state']].add(r['gsm'])
+          assert len(pp)>0
+          local=next(r for r in rr if r['region']=='GSN_local_landscape')
+          offset=int(local['hg38_start'])-int(local['hg19_start'])
+          assert offset==int(local['hg38_end'])-int(local['hg19_end'])
+          # Verify equal local assembly offset on three separately lifted reference intervals.
+          for r in rr:
+              if r['region'] in ['GSN_P1_bait','GSN_P2_bait','GSN_Hub3_fragment','GSN_pGSN_RefSeq_TSS_window']:
+                  assert int(r['hg38_start'])-int(r['hg19_start'])==offset
+                  assert int(r['hg38_end'])-int(r['hg19_end'])==offset
+          targets={'P1_TSS':(124029439,124031439),'pGSN_P2_TSS':(124061108,124063108),'P2_gain':(124065500,124067500),'Hub3_gain':(124039500,124041000),'late_gain_124088':(124088000,124090000),'ZNF_gain_124096':(124096000,124098500),'ZNF_gain_124128':(124127500,124129000),'ZNF_gain_124160':(124160000,124162000),'P0_RAB14_region':(123961625,123968882)}
+          # Broad-locus overlaps contain all relevant peaks; exact target overlap assessed at interval level.
+          rows=[]
+          for name,(s,e) in targets.items():
+              hits=collections.defaultdict(set)
+              for r in pp:
+                  if r['region']!='GSN_local_landscape':continue
+                  if r.get('chrom','chr9')!='chr9':continue
+                  if int(r['hg38_start'])<e+offset and int(r['hg38_end'])>s+offset:
+                      hits[r['tf'],r['state']].add(r['gsm'])
+              for k in sorted(norm):
+                  n=len(hits[k]);d=len(norm[k])
+                  rows.append([name,s,e,s+offset,e+offset,*k,n,d])
+              print('TARGET_OCCUPANCY',name,s,e,'; '.join(f'{tf} {st} {len(v)}/{len(norm[tf,st])}' for (tf,st),v in sorted(hits.items()) if v),flush=True)
+          with open('results/target_occupancy.tsv','w') as f:
+              w=csv.writer(f,delimiter='\t');w.writerow(['region','hg19_start','hg19_end','hg38_start','hg38_end','tf','state','n_hit','n_success']);w.writerows(rows)
+          anchors={'P1':124030439,'P2':124062108}
+          # b2g first end is the bait; second end is NOT a bait unless confirmed independently.
+          # Report each orientation explicitly, and do not treat P1/P2 as anchors for b2g second-end-only records.
+          contacts=[]
+          for typ in ['b2g','b2b']:
+              with gzip.open('/tmp/'+typ+'.gz','rt') as f:
+                  for l in f:
+                      a=l.strip().split()
+                      try:c1,s1,e1,c2,s2,e2=a[0],int(a[1]),int(a[2]),a[3],int(a[4]),int(a[5])
+                      except (ValueError,IndexError):continue
+                      for p,pos in anchors.items():
+                          for side,c,s,e,dc,ds,de in [('first',c1,s1,e1,c2,s2,e2),('second',c2,s2,e2,c1,s1,e1)]:
+                              if c!='chr9' or not s<=pos<e:continue
+                              bound=[k for k,(ts,te) in targets.items() if dc=='chr9' and ds<te and de>ts]
+                              status='bait' if side=='first' or typ=='b2b' else 'other_end_only'
+                              contacts.append([p,typ,a[6],side,status,c,s,e,dc,ds,de,';'.join(bound),*a[7:]])
+                              if bound:print('EXACT_CONTACT',p,typ,a[6],status,'bait_side',s,e,'partner',dc,ds,de,'overlap',bound,flush=True)
+          with open('results/p1_p2_contacts.tsv','w') as f:
+              w=csv.writer(f,delimiter='\t');w.writerow(['promoter','type','id','side','role','chr','start','end','partner_chr','partner_start','partner_end','target_overlap','original_fields...']);w.writerows(contacts)
+          print('CONTACT_COUNTS',dict(collections.Counter((x[0],x[1],x[4]) for x in contacts)),flush=True)
+          for name,(s,e) in targets.items():
+              sub=[r for r in hb if int(r['start'])<e and int(r['end'])>s]
+              if sub:
+                  print('H3_REGION',name,[(r['start'],round(float(r['D6_D0']),2),round(float(r['ZNF_CTL']),2)) for r in sub],flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gsn-integrated-candidate-evidence
+          path: results/
