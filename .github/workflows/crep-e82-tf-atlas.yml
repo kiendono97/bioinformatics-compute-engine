@@ -1,0 +1,153 @@
+name: CReP E82 epidermal TF occupancy atlas
+on:
+  push:
+    branches: [analysis/crep-e82-tf-atlas-20261213]
+permissions:
+  contents: read
+jobs:
+  atlas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Install dependencies
+        run: pip install requests pyliftover
+      - name: Intersect public CUTRUN peaks with hg38 lifted E82 and contacting fragments
+        run: |
+          mkdir -p results
+          curl -fLsS --retry 3 https://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38.over.chain.gz -o /tmp/chain.gz
+          python - <<'PY'
+          import requests,gzip,re,csv,collections,concurrent.futures as cf,io,os
+          from pyliftover import LiftOver
+          lo=LiftOver('/tmp/chain.gz')
+          old={'E82_core':(204462434,204463336),'E82_fragment1':(204459112,204462956),'E82_fragment2':(204462957,204467369),'E32_core':(204412074,204413539),'promoter_bait':(204378332,204383548),'E68_core':(204448442,204449590)}
+          regions={}
+          for k,(s,e) in old.items():
+              a,b=lo.convert_coordinate('chr1',s),lo.convert_coordinate('chr1',e-1)
+              assert len(a)==len(b)==1 and a[0][0]==b[0][0]=='chr1' and a[0][2]==b[0][2]=='+'
+              regions[k]=(a[0][1],b[0][1]+1)
+              print('LIFT',k,old[k],regions[k],flush=True)
+          base='https://ftp.ncbi.nlm.nih.gov/geo/series/GSE255nnn/GSE255543/'
+          resp=requests.get(base+'soft/GSE255543_family.soft.gz',timeout=120);resp.raise_for_status()
+          soft=gzip.decompress(resp.content).decode(errors='replace')
+          samples=[]
+          for section in soft.split('^SAMPLE = ')[1:]:
+              gsm=section.splitlines()[0].strip()
+              title=re.search(r'^!Sample_title = (.+)$',section,re.M)
+              urls=re.findall(r'^!Sample_supplementary_file = (.+)$',section,re.M)
+              for url in urls:
+                  if not re.search(r'peak.*\.bed\.gz$',url,re.I):continue
+                  name=url.rsplit('/',1)[-1]
+                  m=re.match(r'GSM\d+_(.+?)_(Prog|Day4)_',name,re.I)
+                  if not m:
+                      print('UNPARSED',gsm,name,flush=True);continue
+                  tf,state=m.groups()
+                  samples.append((gsm,tf,state,title.group(1) if title else '',url.replace('ftp://','https://')))
+          print('MANIFEST',len(samples),'TFs',sorted(set(s[1] for s in samples)),flush=True)
+          assert len(samples)>100
+          def run(x):
+              gsm,tf,state,title,url=x
+              for attempt in range(3):
+                  try:
+                      r=requests.get(url,timeout=60);r.raise_for_status()
+                      data=gzip.decompress(r.content).decode()
+                      hits=[]
+                      n=0
+                      for line in data.splitlines():
+                          a=line.split('\t')
+                          if len(a)<3 or a[0].startswith('#'):continue
+                          try:s,e=int(a[1]),int(a[2])
+                          except ValueError:continue
+                          n+=1
+                          if a[0]!='chr1':continue
+                          for k,(rs,re_) in regions.items():
+                              overlap=min(e,re_)-max(s,rs)
+                              if overlap>0:hits.append([gsm,tf,state,k,s,e,overlap,'|'.join(a[3:])])
+                      return [gsm,tf,state,title,url,n,'OK'],hits
+                  except Exception as ex:err=str(ex)
+              return [gsm,tf,state,title,url,0,'ERROR '+err],[]
+          with cf.ThreadPoolExecutor(max_workers=16) as pool:
+              records=list(pool.map(run,samples))
+          manifest=[a for a,b in records];hits=[r for a,b in records for r in b]
+          for fn,header,rows in [('manifest',['gsm','tf','state','title','url','n_peaks','status'],manifest),('overlap',['gsm','tf','state','region','hg38_start','hg38_end','overlap_bp','peak_metadata'],hits)]:
+              with open('results/'+fn+'.tsv','w') as f:w=csv.writer(f,delimiter='\t');w.writerow(header);w.writerows(rows)
+          summary=[]
+          for (tf,state) in sorted(set((r[1],r[2]) for r in manifest)):
+              ok={r[0] for r in manifest if r[1:3]==[tf,state] and r[6]=='OK'}
+              row=[tf,state,len(ok)]
+              for k in regions:
+                  row.append(len({r[0] for r in hits if r[1:3]==[tf,state] and r[3]==k}))
+              summary.append(row);print('SUMMARY',*row,sep='\t',flush=True)
+          print('ERRORS',sum(r[6]!='OK' for r in manifest),flush=True)
+          with open('results/summary.tsv','w') as f:w=csv.writer(f,delimiter='\t');w.writerow(['tf','state','n_success',*regions]);w.writerows(summary)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crep-e82-cutrun-atlas
+          path: results/
+  classical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: pip install pyBigWig requests numpy
+      - name: Check MAF MAFB TP63 peaks and Rubin EHF CTCF SMC1A signal
+        run: |
+          mkdir -p results /tmp/maf
+          curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE52nnn/GSE52953/suppl/GSE52953_RAW.tar -o /tmp/maf.tar
+          tar -xf /tmp/maf.tar -C /tmp/maf
+          python - <<'PY'
+          import requests,gzip,re,csv,glob,os,concurrent.futures as cf,subprocess
+          import numpy as np,pyBigWig as bw
+          regions={'E82_core':(204462434,204463336),'E82_fragment1':(204459112,204462956),'E82_fragment2':(204462957,204467369),'E32_core':(204412074,204413539),'promoter':(204378332,204383548)}
+          peakrows=[]
+          def scan(name,data):
+              n=0
+              counts={k:0 for k in regions}
+              for line in data.splitlines():
+                  a=line.split()
+                  if len(a)<3:continue
+                  try:s,e=int(a[1]),int(a[2])
+                  except ValueError:continue
+                  n+=1
+                  if a[0] not in ['chr1','1']:continue
+                  for k,(rs,re_) in regions.items():
+                      if min(e,re_)>max(s,rs):
+                          counts[k]+=1;peakrows.append([name,k,s,e,min(e,re_)-max(s,rs)])
+              print('PEAK_SUMMARY',name,n,counts,flush=True)
+          for fn in glob.glob('/tmp/maf/**/*.gz',recursive=True):
+              scan(os.path.basename(fn),gzip.open(fn,'rt').read())
+          try:
+              soft=gzip.decompress(requests.get('https://ftp.ncbi.nlm.nih.gov/geo/series/GSE59nnn/GSE59824/soft/GSE59824_family.soft.gz',timeout=90).content).decode()
+              for sec in soft.split('^SAMPLE = ')[1:]:
+                  t=re.search(r'^!Sample_title = (.+)$',sec,re.M)
+                  if not t or 'p63' not in t.group(1).lower():continue
+                  for u in re.findall(r'^!Sample_supplementary_file = (.+)$',sec,re.M):
+                      if re.search(r'peaks\.txt\.gz$',u):
+                          res=requests.get(u.replace('ftp://','https://'),timeout=60);res.raise_for_status();scan(u.rsplit('/',1)[-1],gzip.decompress(res.content).decode())
+          except Exception as e:print('P63_ERROR',e,flush=True)
+          with open('results/peaks.tsv','w') as f:w=csv.writer(f,delimiter='\t');w.writerow(['sample','region','start','end','overlap']);w.writerows(peakrows)
+          def track(i):
+              gsm='GSM'+str(i)
+              base=f'https://ftp.ncbi.nlm.nih.gov/geo/samples/{gsm[:-3]}nnn/{gsm}/suppl/'
+              r=requests.get(base,timeout=60);r.raise_for_status()
+              name=next(x for x in re.findall(r'href="([^"]+)"',r.text) if re.search(r'\.(bw|bigwig)$',x,re.I))
+              path='/tmp/'+gsm+'.bw';subprocess.run(['curl','-fLsS','--retry','2',base+name,'-o',path],check=True)
+              f=bw.open(path);assert f.chroms('chr1')==249250621
+              denom=f.header()['sumData'];rows=[]
+              for k,(s,e) in regions.items():
+                  v=np.nan_to_num(np.asarray(f.values('chr1',s,e,numpy=True)),nan=0.);rows.append([name,k,float(v.mean()),float(v.mean()*1e9/denom)])
+              # local maximum and background for E82
+              for k,(s,e) in [('E82_left',(204454000,204459000)),('E82_right',(204468000,204473000))]:
+                  v=np.nan_to_num(np.asarray(f.values('chr1',s,e,numpy=True)),nan=0.);rows.append([name,k,float(v.mean()),float(v.mean()*1e9/denom)])
+              f.close();os.unlink(path)
+              for row in rows:
+                  if row[1].startswith('E82'):print('SIGNAL',*row,sep='\t',flush=True)
+              return rows
+          with cf.ThreadPoolExecutor(max_workers=4) as pool:rows=[r for a in pool.map(track,range(2247247,2247257)) for r in a]
+          with open('results/tracks.tsv','w') as f:w=csv.writer(f,delimiter='\t');w.writerow(['track','region','raw_mean','normalized_mean']);w.writerows(rows)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crep-e82-classical-chip
+          path: results/
