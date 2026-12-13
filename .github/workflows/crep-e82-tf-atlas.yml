@@ -29,11 +29,21 @@ jobs:
           base='https://ftp.ncbi.nlm.nih.gov/geo/series/GSE255nnn/GSE255543/'
           resp=requests.get(base+'soft/GSE255543_family.soft.gz',timeout=120);resp.raise_for_status()
           soft=gzip.decompress(resp.content).decode(errors='replace')
-          samples=[]
-          for section in soft.split('^SAMPLE = ')[1:]:
+          # GEO family SOFT may omit individual supplementary file URLs.
+          sections=soft.split('^SAMPLE = ')[1:]
+          print('SOFT_SECTIONS',len(sections),soft[:500],flush=True)
+          def discover(section):
               gsm=section.splitlines()[0].strip()
               title=re.search(r'^!Sample_title = (.+)$',section,re.M)
-              urls=re.findall(r'^!Sample_supplementary_file = (.+)$',section,re.M)
+              urls=re.findall(r'^!Sample_supplementary_file(?:_\d+)? = (.+)$',section,re.M)
+              if not any('peak' in u.lower() and u.lower().endswith('.bed.gz') for u in urls):
+                  base=f'https://ftp.ncbi.nlm.nih.gov/geo/samples/{gsm[:-3]}nnn/{gsm}/suppl/'
+                  try:
+                      r=requests.get(base,timeout=45);r.raise_for_status()
+                      urls=[base+x for x in re.findall(r'href="([^"]+)"',r.text)]
+                  except Exception as ex:
+                      print('DISCOVERY_ERROR',gsm,str(ex),flush=True);return []
+              out=[]
               for url in urls:
                   if not re.search(r'peak.*\.bed\.gz$',url,re.I):continue
                   name=url.rsplit('/',1)[-1]
@@ -41,7 +51,10 @@ jobs:
                   if not m:
                       print('UNPARSED',gsm,name,flush=True);continue
                   tf,state=m.groups()
-                  samples.append((gsm,tf,state,title.group(1) if title else '',url.replace('ftp://','https://')))
+                  out.append((gsm,tf,state,title.group(1) if title else '',url.replace('ftp://','https://')))
+              return out
+          with cf.ThreadPoolExecutor(max_workers=16) as pool:
+              samples=[x for v in pool.map(discover,sections) for x in v]
           print('MANIFEST',len(samples),'TFs',sorted(set(s[1] for s in samples)),flush=True)
           assert len(samples)>100
           def run(x):
