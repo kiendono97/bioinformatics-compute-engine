@@ -1,0 +1,133 @@
+name: Epidermal differentiation stress recovery evidence
+on:
+  push:
+    branches: [analysis/epidermal-stress-recovery-20261213]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  expression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install R dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq r-bioc-geoquery r-bioc-limma
+      - name: Direct contrasts and differentiation time course
+        run: |
+          mkdir -p results/recovery
+          cat > /tmp/recovery.R <<'RS'
+          library(GEOquery)
+          library(limma)
+          genes <- c("PPP1R15A","PPP1R15B","PPP1CA","PPP1CB","PPP1CC","ACTB","EDEM1","EDEM2","EDEM3","DERL1","SEL1L","SYVN1","ERN1","XBP1","HSPA5","DNAJB9","ATF6","CANX","CALR","PDIA4","HERPUD1","EIF2AK1","EIF2AK2","EIF2AK3","EIF2AK4","EIF2S1","EIF2B1","EIF2B2","EIF2B3","EIF2B4","EIF2B5","ATF4","ATF3","DDIT3","ASNS","TRIB3","CHAC1","ZNF750","KLF4","KRT14","KRT10","IVL","FLG","LOR","TLR3","IFIH1","DDX58","ISG15","IFIT1","MX1","CXCL10")
+          dir <- "results/recovery"
+          for (acc in c("GSE32685","GSE52651","GSE38039")) {
+            tryCatch({
+              es <- getGEO(acc,GSEMatrix=TRUE,getGPL=TRUE)[[1]]
+              m <- exprs(es); pd <- pData(es); fd <- fData(es)
+              title <- as.character(pd$title)
+              print(data.frame(sample=colnames(m),title))
+              print(summary(as.numeric(m)))
+              if (quantile(m,.99,na.rm=TRUE)>100) m <- log2(pmax(m,1))
+              s <- grep("^gene.symbol$|^gene symbol$|^gene_symbol$|^symbol$",colnames(fd),ignore.case=TRUE,value=TRUE)
+              if (!length(s)) stop(paste("No symbol field",paste(names(fd),collapse=",")))
+              sym <- trimws(as.character(fd[[s[1]]]))
+              # exclude multi-gene probes; retain all uniquely annotated probes, no best-p selection
+              if (acc=="GSE32685"){
+                group <- ifelse(grepl("ZNF750i",title,ignore.case=TRUE),"ZNF",ifelse(grepl("Klf4i",title,ignore.case=TRUE),"KLF",ifelse(grepl("control|CTRi",title,ignore.case=TRUE),"CTL",NA)))
+                contrasts <- c("ZNF-CTL","KLF-CTL","ZNF-KLF")
+              } else if(acc=="GSE52651") {
+                group <- ifelse(grepl("__d[0-7]_rep",title),sub(".*__(d[0-7])_rep.*","\\1",title),ifelse(grepl("MAFi_MAFBi",title),"MAF",ifelse(grepl("CTRi",title),"CTL",NA)))
+                contrasts <- c("d1-d0","d2-d0","d3-d0","d4-d0","d5-d0","d6-d0","d7-d0","MAF-CTL")
+              } else {
+                group <- ifelse(grepl("ZNF750|knockdown|shZNF",title,ignore.case=TRUE)&!grepl("control|scram|ctrl",title,ignore.case=TRUE),"ZNF",ifelse(grepl("control|scram|ctrl|CTRi",title,ignore.case=TRUE),"CTL",NA))
+                contrasts <- "ZNF-CTL"
+              }
+              print(table(group,useNA="ifany"))
+              keep <- !is.na(group); group <- factor(group[keep]); m <- m[,keep,drop=FALSE]
+              stopifnot(all(table(group)>=2))
+              design <- model.matrix(~0+group); colnames(design) <- levels(group)
+              fit <- eBayes(contrasts.fit(lmFit(m,design),makeContrasts(contrasts=contrasts,levels=design)),trend=TRUE)
+              write.csv(data.frame(sample=colnames(m),group=group),file.path(dir,paste0(acc,"_groups.csv")),row.names=FALSE)
+              for(j in seq_along(contrasts)){
+                tt <- topTable(fit,coef=j,number=Inf,sort.by="none")
+                tt$probe <- rownames(tt); tt$symbol <- sym[match(tt$probe,rownames(fd))]
+                write.csv(tt,file.path(dir,paste0(acc,"_",contrasts[j],"_all.csv")),row.names=FALSE)
+                panel <- tt[tt$symbol %in% genes,]
+                write.csv(panel,file.path(dir,paste0(acc,"_",contrasts[j],"_panel.csv")),row.names=FALSE)
+                cat("\n",acc,contrasts[j],"\n"); print(panel[panel$symbol %in% c("PPP1R15A","PPP1R15B","EDEM1","ATF4","EIF2AK2","EIF2AK3","EIF2AK4","FLG","IVL","ZNF750","KLF4","TLR3"),c("symbol","probe","logFC","P.Value","adj.P.Val")],row.names=FALSE)
+              }
+              write.csv(data.frame(probe=rownames(m),symbol=sym,m)[sym %in% genes,],file.path(dir,paste0(acc,"_expression.csv")),row.names=FALSE)
+            },error=function(e){writeLines(conditionMessage(e),file.path(dir,paste0(acc,"_ERROR.txt")));message(acc,": ",conditionMessage(e))})
+          }
+          RS
+          Rscript /tmp/recovery.R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-expression
+          path: results/recovery/
+  occupancy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download published peak summits and hg19 annotation
+        run: |
+          mkdir -p results/occupancy /tmp/peaks
+          curl -fL --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE57nnn/GSE57702/suppl/GSE57702_RAW.tar -o /tmp/peaks.tar
+          tar -xf /tmp/peaks.tar -C /tmp/peaks
+          curl -fL --retry 3 https://hgdownload.soe.ucsc.edu/goldenPath/hg19/database/refGene.txt.gz -o /tmp/refGene.txt.gz
+          ls -lh /tmp/peaks
+      - name: Audit candidate and control loci
+        run: |
+          python - <<'PY'
+          import csv,gzip,glob,os
+          genes=['PPP1R15A','PPP1R15B','EDEM1','EIF2AK2','EIF2AK3','EIF2AK4','ATF4','DDIT3','ERN1','HSPA5','ZNF750','KLF4','TLR3','IFIH1','DDX58','FLG','IVL','LOR','GSN']
+          loci={g:set() for g in genes}
+          with gzip.open('/tmp/refGene.txt.gz','rt') as f:
+              for line in f:
+                  a=line.rstrip().split('\t')
+                  if a[12] in loci and a[2] in ['chr'+str(i) for i in range(1,23)]+['chrX','chrY']:
+                      start,end=int(a[4]),int(a[5])
+                      loci[a[12]].add((a[2],a[3],start if a[3]=='+' else end,start,end))
+          rows=[]
+          near=[]
+          files=glob.glob('/tmp/peaks/**/*',recursive=True)
+          for fn in files:
+              if not fn.endswith('.gz'): continue
+              peaks={}
+              with gzip.open(fn,'rt') as f:
+                  for l in f:
+                      a=l.strip().split()
+                      if len(a)<3 or not a[0].startswith('chr'): continue
+                      try: start,end=int(a[1]),int(a[2])
+                      except ValueError: continue
+                      peaks.setdefault(a[0],[]).append((start,end))
+              if not peaks: raise ValueError(fn+' has no parsed peaks')
+              for gene,ts in loci.items():
+                  if not ts: raise ValueError('Missing annotation '+gene)
+                  p=set()
+                  for chrom,strand,tss,gs,ge in ts:
+                      for s,e in peaks.get(chrom,[]):
+                          d=0 if s<=tss<=e else min(abs(s-tss),abs(e-tss))
+                          if d<=50000 or (s<ge and e>gs): p.add((chrom,s,e))
+                  def dist(c,s,e):
+                      return min((0 if s<=t<=e else min(abs(s-t),abs(e-t))) for ch,st,t,gs,ge in ts if ch==c)
+                  n2=sum(dist(c,s,e)<=2000 for c,s,e in p)
+                  n10=sum(dist(c,s,e)<=10000 for c,s,e in p)
+                  n50=sum(dist(c,s,e)<=50000 for c,s,e in p)
+                  nearest=min((dist(c,s,e) for c,s,e in p),default=None)
+                  rows.append([gene,os.path.basename(fn),n2,n10,n50,nearest,len(ts)])
+                  for c,s,e in sorted(p): near.append([gene,os.path.basename(fn),c,s,e,dist(c,s,e)])
+          assert len({r[1] for r in rows})==4, 'Expected four published peak files'
+          for name,header,data in [('peak_summary',['gene','track','within2kb','within10kb','within50kb','nearest_bp_within_region','n_refseq_models'],rows),('peak_details',['gene','track','chr','start','end','min_tss_distance'],near)]:
+              with open('results/occupancy/'+name+'.tsv','w') as f:
+                  w=csv.writer(f,delimiter='\t');w.writerow(header);w.writerows(data)
+          for r in rows:
+              if r[0] in ['PPP1R15A','PPP1R15B','EDEM1','TLR3','KLF4']: print(*r,sep='\t')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-occupancy
+          path: results/occupancy/
