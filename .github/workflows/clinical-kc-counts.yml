@@ -20,11 +20,12 @@ jobs:
           rows={}
           for f in sorted(glob.glob('/tmp/ps/*')):
               gsm=re.search(r'GSM\d+',f).group()
-              x=pd.read_csv(f,sep='\t',compression='infer')
+              x=pd.read_csv(f,sep=r'\s+',compression='infer')
               if not rows: print('HEADER',x.shape,x.head(5).to_string(index=False),list(x.columns),flush=True)
               col=next((c for c in x if re.search('count|reads',str(c),re.I)),None)
               if col is None: raise ValueError(list(x.columns))
               gene=next((c for c in x if re.search('symbol|gene.name',str(c),re.I)),x.columns[0])
+              x[col]=pd.to_numeric(x[col],errors='raise')
               rows[gsm]=x.groupby(gene)[col].sum()
           m=pd.DataFrame(rows).fillna(0)
           assert (m>=0).all().all() and (m%1==0).all().all()
