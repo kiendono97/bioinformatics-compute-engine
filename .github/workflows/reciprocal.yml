@@ -1,0 +1,113 @@
+name: Reciprocal AP2 annotation and contact audit
+on:
+  push:
+    branches: [analysis/ap2-reciprocal-only-20261213]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  hierarchy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: crep-e82-cutrun-atlas
+          run-id: 49079156791
+          github-token: ${{ github.token }}
+          path: atlas
+      - run: pip install requests pyliftover numpy pyBigWig
+      - name: Resolve promoter TSS and correctly oriented capture contacts
+        run: |
+          mkdir -p results /tmp/peaks
+          curl -fLsS --retry 3 https://hgdownload.soe.ucsc.edu/goldenPath/hg19/database/refGene.txt.gz -o /tmp/ref.gz
+          curl -fLsS --retry 3 https://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38.over.chain.gz -o /tmp/chain.gz
+          for t in b2g b2b; do
+            curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE84nnn/GSE84660/suppl/GSE84660_CHiC_contacts_$t.bed.gz -o /tmp/$t.gz
+          done
+          curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE57nnn/GSE57702/suppl/GSE57702_RAW.tar -o /tmp/peaks.tar
+          tar xf /tmp/peaks.tar -C /tmp/peaks
+          python - <<'PY'
+          import csv,gzip,glob,collections,os,json
+          from pyliftover import LiftOver
+          def save(name,header,rows):
+              with open('results/'+name+'.tsv','w') as f:
+                  w=csv.writer(f,delimiter='\t');w.writerow(header);w.writerows(rows)
+          canonical={'ZNF750':'NM_024702','KLF4':'NM_004235','TFAP2A':'NM_003220'}
+          anchors={};all_tss=[]
+          with gzip.open('/tmp/ref.gz','rt') as f:
+              for l in f:
+                  a=l.rstrip().split('\t')
+                  if len(a)<13 or a[12] not in canonical or '_' in a[2]:continue
+                  p=int(a[4]) if a[3]=='+' else int(a[5])-1
+                  all_tss.append([a[12],a[1],a[2],a[3],p])
+                  if a[1].split('.')[0]==canonical[a[12]]:anchors[a[12]]=(a[2],p,a[3])
+          assert {'ZNF750','KLF4'}<=set(anchors),anchors
+          for g,tx,c,strand,p in all_tss:
+              if g=='TFAP2A':anchors[g+'_'+tx]=(c,p,strand)
+          if 'TFAP2A' not in anchors:
+              print('TFAP2A_CANONICAL_UNAVAILABLE', [r for r in all_tss if r[0]=='TFAP2A'],flush=True)
+              # Do not silently substitute a different isoform for canonical TSS.
+              # Reciprocal screen is optional; retain all annotated TFAP2A TSS in transcript output.
+          save('transcripts',['gene','transcript','chrom','strand','tss0'],all_tss)
+          print('ANCHORS',anchors,flush=True)
+          reg={};contacts=[];lo=LiftOver('/tmp/chain.gz')
+          for gene,(c,p,strand) in anchors.items():
+              reg[gene+'_TSS1kb']=(c,p-1000,p+1000)
+              reg[gene+'_proximal']=(c,p-2000,p+500) if strand=='+' else (c,p-499,p+2001)
+              reg[gene+'_local100kb']=(c,p-100000,p+100000)
+          for typ in ['b2g','b2b']:
+              with gzip.open('/tmp/'+typ+'.gz','rt') as f:
+                  for l in f:
+                      a=l.strip().split()
+                      try:c1,s1,e1,c2,s2,e2=a[0],int(a[1]),int(a[2]),a[3],int(a[4]),int(a[5])
+                      except (ValueError,IndexError):
+                          print('HEADER',typ,l[:500],flush=True);continue
+                      for side,c,s,e,dc,ds,de in [(1,c1,s1,e1,c2,s2,e2),(2,c2,s2,e2,c1,s1,e1)]:
+                          for g,(ch,p,strand) in anchors.items():
+                              if ch!=c or not s<=p<e:continue
+                              role='bait' if side==1 or typ=='b2b' else 'other_end_only'
+                              k=g+'_'+a[6]+'_side'+str(side)
+                              reg[k]=(dc,ds,de)
+                              contacts.append([k,g,typ,a[6],side,role,c,s,e,dc,ds,de,'|'.join(a[7:])])
+          save('contacts',['region','gene','type','id','side','role','anchor_chr','anchor_start','anchor_end','partner_chr','partner_start','partner_end','tail'],contacts)
+          print('CONTACT_COUNTS',dict(collections.Counter((r[1],r[5]) for r in contacts)),flush=True)
+          regions={}
+          for k,(c,s,e) in reg.items():
+              a,b=lo.convert_coordinate(c,s),lo.convert_coordinate(c,e-1)
+              if len(a)!=1 or len(b)!=1 or a[0][0]!=b[0][0] or a[0][2]!=b[0][2] or abs(abs(b[0][1]-a[0][1])-(e-s-1))>max(100,(e-s)*.1):
+                  print('LIFT_FAILED',k,c,s,e,flush=True);continue
+              regions[k]=(a[0][0],min(a[0][1],b[0][1]),max(a[0][1],b[0][1])+1)
+          save('regions',['region','hg19_chr','hg19_start','hg19_end','hg38_chr','hg38_start','hg38_end'],[[k,*reg[k],*v] for k,v in regions.items()])
+          bychr=collections.defaultdict(list)
+          for k,(c,s,e) in regions.items():bychr[c].append((k,s,e))
+          old=[]
+          for fn in glob.glob('/tmp/peaks/**/*.gz',recursive=True):
+              tf=os.path.basename(fn).split('_')[2]
+              for l in gzip.open(fn,'rt'):
+                  a=l.split()
+                  try:s,e=int(a[1]),int(a[2])
+                  except (IndexError,ValueError):continue
+                  for k,(c,rs,re) in reg.items():
+                      if not k.endswith('local100kb') and c==a[0] and s<re and e>rs:old.append([k,tf,c,s,e])
+          save('boxer_peaks',['region','tf','chrom','start','end'],old)
+          PY
+      - name: Extract reciprocal occupancy immediately
+        run: |
+          python - <<'PY'
+          import csv,collections
+          def read(n):return list(csv.DictReader(open('results/'+n+'.tsv'),delimiter='\t'))
+          for r in read('transcripts'):
+              if r['gene']=='TFAP2A':print('TSS',r)
+          old=read('boxer_peaks')
+          for r in old:
+              if r['region'].startswith('TFAP2A') and ('TSS' in r['region'] or 'proximal' in r['region']):print('PROMOTER',r)
+          for c in read('contacts'):
+              if c['gene'].startswith('TFAP2A'):
+                  hit=[(r['tf'],r['start'],r['end']) for r in old if r['region']==c['region']]
+                  if hit:print('CONTACT',c,hit)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reciprocal-annotation
+          path: results/
