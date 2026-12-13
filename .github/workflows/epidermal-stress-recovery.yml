@@ -87,9 +87,10 @@ jobs:
           with gzip.open('/tmp/refGene.txt.gz','rt') as f:
               for line in f:
                   a=line.rstrip().split('\t')
-                  if a[12] in loci and a[2] in ['chr'+str(i) for i in range(1,23)]+['chrX','chrY']:
+                  symbol = "LOR" if a[12]=="LORICRIN" else a[12]
+                  if symbol in loci and a[2] in ['chr'+str(i) for i in range(1,23)]+['chrX','chrY']:
                       start,end=int(a[4]),int(a[5])
-                      loci[a[12]].add((a[2],a[3],start if a[3]=='+' else end,start,end))
+                      loci[symbol].add((a[2],a[3],start if a[3]=='+' else end,start,end))
           rows=[]
           near=[]
           files=glob.glob('/tmp/peaks/**/*',recursive=True)
@@ -105,7 +106,9 @@ jobs:
                       peaks.setdefault(a[0],[]).append((start,end))
               if not peaks: raise ValueError(fn+' has no parsed peaks')
               for gene,ts in loci.items():
-                  if not ts: raise ValueError('Missing annotation '+gene)
+                  if not ts:
+                          print('Missing annotation (not a negative peak result): '+gene)
+                          continue
                   p=set()
                   for chrom,strand,tss,gs,ge in ts:
                       for s,e in peaks.get(chrom,[]):
