@@ -1,0 +1,41 @@
+name: AP2 upstream and AP1 expression cross-check
+on:
+  push:
+    branches: [analysis/ap2-gsn-crep-20261213]
+    paths: ['.github/workflows/ap2-expression-crosscheck.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  crosscheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: recovery-expression
+          run-id: 49073683214
+          github-token: ${{ github.token }}
+          path: prior
+      - run: pip install pandas openpyxl
+      - name: Read full limma contrasts and published JunB and KLF4 tables
+        run: |
+          mkdir -p results
+          curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE63nnn/GSE63079/suppl/GSE63079_JB_gene_exp_diff_all.xlsx -o /tmp/jun.xlsx
+          curl -fLsS --retry 3 https://ftp.ncbi.nlm.nih.gov/geo/series/GSE137nnn/GSE137410/suppl/GSE137410_siKLF4_GSA.xlsx -o /tmp/klf.xlsx
+          python - <<'PY'
+          import pandas as pd,glob,re
+          panel=['TFAP2A','ZNF750','KLF4','KLF5','JUN','JUNB','SP3','GSN','PPP1R15A','PPP1R15B','EDEM1','ATF4','EIF2AK2','ISG15','IFIT1','MX1','CXCL10','FLG','IVL','KRT10']
+          for f in glob.glob('prior/**/*_all.csv',recursive=True):
+              if 'GSE32685' not in f:continue
+              x=pd.read_csv(f);print('PRIOR',f,x[x.symbol.isin(panel)][['symbol','probe','logFC','adj.P.Val']].to_string(index=False),flush=True)
+          for n in ['jun','klf']:
+              for sheet,x in pd.read_excel('/tmp/'+n+'.xlsx',sheet_name=None).items():
+                  print('SHEET',n,sheet,x.shape,list(x.columns),flush=True)
+                  mask=x.astype(str).isin(panel).any(axis=1)
+                  y=x.loc[mask];print('TARGETS',n,sheet,y.to_string(index=False),flush=True)
+                  if len(y):y.to_csv('results/'+n+'_'+re.sub(r'[^a-zA-Z0-9]','_',sheet)+'.csv',index=False)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ap2-expression-crosscheck
+          path: results/
