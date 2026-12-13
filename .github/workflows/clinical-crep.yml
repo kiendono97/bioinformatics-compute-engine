@@ -1,0 +1,41 @@
+name: Psoriasis CReP clinical expression
+on:
+  push:
+    branches: [analysis/psoriasis-crep-human-20261213]
+  workflow_dispatch:
+jobs:
+  published:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pip install pandas openpyxl requests
+      - name: Extract published keratinocyte layer and spatial DE tables
+        run: |
+          mkdir -p results
+          python - <<'PY'
+          import requests, pandas as pd, io, zipfile, re
+          genes=set('PPP1R15A PPP1R15B EIF2S1 EIF2AK1 EIF2AK2 EIF2AK3 EIF2AK4 ATF4 DDIT3 ZNF750 KLF4 GSN EDEM1 HSPA5 XBP1 TLR3 DDX58 IFIH1 FLG IVL KRT10 CXCL10 ISG15'.split())
+          base='https://static-content.springer-cdn.net/esm/art%3A10.1038%2Fs41467-023-39020-4/MediaObjects/'
+          for i in [6,7,9,10]:
+              n=f'41467_2023_39020_MOESM{i}_ESM.xlsx'
+              for url in [base+n, 'https://pmc.ncbi.nlm.nih.gov/articles/instance/10261041/bin/'+n,'https://www.ebi.ac.uk/europepmc/webservices/rest/PMC10261041/supplementaryFiles']:
+                  try:
+                      r=requests.get(url,timeout=30);r.raise_for_status()
+                      if 'supplementaryFiles' in url:
+                          z=zipfile.ZipFile(io.BytesIO(r.content));b=z.read(next(x for x in z.namelist() if x.endswith(n)))
+                      else:b=r.content
+                      x=pd.ExcelFile(io.BytesIO(b));print('FILE',n,x.sheet_names,flush=True)
+                      for sh in x.sheet_names:
+                          d=pd.read_excel(x,sheet_name=sh,header=None)
+                          mask=d.astype(str).isin(genes).any(axis=1)
+                          print('SHEET',sh,d.shape, d.head(5).to_string(index=False,header=False),flush=True)
+                          if mask.any():
+                              print('TARGET',sh,d[mask].to_string(index=False,header=False),flush=True)
+                              d[mask].to_csv(f'results/{i}_{re.sub("[^a-zA-Z0-9]","_",sh)}.tsv',sep='\t',index=False,header=False)
+                      open('results/'+n,'wb').write(b);break
+                  except Exception as e:print('ERROR',n,url,str(e),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clinical-kc-tables
+          path: results/
