@@ -1,0 +1,199 @@
+name: ZNF626 BSJ targeted cross-cohort pilot
+on:
+  push:
+    branches: [analysis/znf626-cross-cohort-20261216]
+    paths: ['.github/workflows/znf626-targeted.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  manifest:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.make.outputs.matrix }}
+    steps:
+      - id: make
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir manifest
+          for item in 'GSE121212 PRJNA496323' 'GSE154200 PRJNA645411'; do
+            read -r g p <<< "$item"
+            curl -fL --retry 5 --retry-all-errors "https://ftp.ncbi.nlm.nih.gov/geo/series/$(echo "$g" | sed 's/...$/nnn/')/$g/soft/${g}_family.soft.gz" -o "manifest/$g.soft.gz"
+            curl -fL --retry 5 --retry-all-errors "https://www.ebi.ac.uk/ena/portal/api/filereport?accession=$p&result=read_run&fields=run_accession,experiment_accession,fastq_ftp,fastq_md5,read_count,library_layout&format=tsv" -o "manifest/$g.ena.tsv"
+          done
+          python - <<'PY'
+          import csv,gzip,re,json,os
+          from collections import defaultdict
+          all_samples=[]; pilot=[]
+          for g in ('GSE121212','GSE154200'):
+              meta={}; x=None
+              for line in gzip.open('manifest/'+g+'.soft.gz','rt'):
+                  if line.startswith('^SAMPLE = '):
+                      x={'gsm':line.strip().split(' = ')[1],'chars':{}};meta[x['gsm']]=x
+                  elif x and line.startswith('!Sample_') and ' = ' in line:
+                      k,v=line.rstrip('\n').split(' = ',1)
+                      if k=='!Sample_characteristics_ch1' and ':' in v:
+                          a,b=v.split(':',1);x['chars'][a.lower().strip()]=b.strip()
+                      elif k=='!Sample_relation' and re.search(r'[SED]RX\d+',v):
+                          x['srx']=re.search(r'[SED]RX\d+',v).group()
+                      elif k in ('!Sample_title','!Sample_source_name_ch1','!Sample_treatment_protocol_ch1'):
+                          x[k]=v
+              runs=defaultdict(list)
+              for r in csv.DictReader(open('manifest/'+g+'.ena.tsv'),delimiter='\t'):
+                  runs[r['experiment_accession']].append(r)
+              elig=[]
+              for x in meta.values():
+                  c=x['chars']; title=x.get('!Sample_title','');source=x.get('!Sample_source_name_ch1','').lower()
+                  group=None; donor=None
+                  if g=='GSE121212':
+                      m=re.fullmatch(r'(CTRL|PSO|AD)_(\d+)_(healthy|lesional|non-lesional)',title,re.I)
+                      if m:
+                          d,n,t=m.groups();d=d.upper();t=t.lower()
+                          donor=d+'_'+n
+                          group={'CTRL':'H','PSO':'PP' if t=='lesional' else 'PN','AD':'ADL' if t=='lesional' else 'ADN'}[d]
+                  elif c.get('diagnosis','').lower()=='psoriasis':
+                      donor=c.get('patient id')
+                      if source=='lesional skin':group='PP'
+                      if source=='non-lesional skin':group='PN'
+                  if not group or not donor:continue
+                  rr=runs.get(x.get('srx'),[])
+                  if not rr or not all(r['library_layout']=='PAIRED' and len(r['fastq_ftp'].split(';'))==2 and len(r['fastq_md5'].split(';'))==2 and all(r['fastq_md5'].split(';')) for r in rr):continue
+                  elig.append(dict(dataset=g,gsm=x['gsm'],group=group,donor=donor,runs=rr,metadata=x))
+              all_samples+=elig
+              pairs=defaultdict(list)
+              for x in elig:
+                  if x['group'] in ('PP','PN'):pairs[x['donor']].append(x)
+              complete=[v for k,v in sorted(pairs.items()) if sorted(s['group'] for s in v)==['PN','PP']]
+              assert len(complete)>=2,(g,len(complete),len(elig))
+              pilot += [s for v in complete[:2] for s in v]
+              if g=='GSE121212':
+                  healthy=sorted([s for s in elig if s['group']=='H'],key=lambda s:s['gsm'])
+                  assert len(healthy)>=2
+                  pilot+=healthy[:2]
+          json.dump(all_samples,open('manifest/eligible.json','w'),indent=2)
+          json.dump(pilot,open('manifest/pilot.json','w'),indent=2)
+          print([(s['dataset'],s['gsm'],s['donor'],s['group']) for s in pilot])
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('matrix='+json.dumps({'include':[{'gsm':s['gsm'],'dataset':s['dataset']} for s in pilot]},separators=(',',':'))+'\n')
+          PY
+          # Build 1-based inclusive BSJ reference: high exon tail followed by low exon head
+          curl -fL --retry 5 --retry-all-errors 'https://api.genome.ucsc.edu/getData/sequence?genome=hg38;chrom=chr19;start=20645583;end=20646505' -o manifest/sequence.json
+          python - <<'PY'
+          import json
+          d=json.load(open('manifest/sequence.json'));seq=d['dna'].upper();off=20645583
+          a=20645683-off;b=20646405-off
+          assert len(seq)==20646505-off
+          # Minus-strand intronic consensus in plus genomic orientation: AC upstream, CT downstream.
+          assert seq[a-2:a]=='AC' and seq[b:b+2]=='CT',(seq[a-2:a],seq[b:b+2])
+          bsj=seq[b-35:b]+seq[a:a+35]
+          assert len(bsj)==70
+          json.dump({'assembly':'hg38','start_1based':20645684,'end_1based':20646405,'strand':'-','plus_orientation_bsj':bsj},open('manifest/target.json','w'),indent=2)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manifest
+          path: manifest
+  scan:
+    needs: manifest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.manifest.outputs.matrix) }}
+    env:
+      GSM: ${{ matrix.gsm }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: manifest
+          path: manifest
+      - name: Targeted exact BSJ screening
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir result
+          python - <<'PY'
+          import csv,gzip,json,os,hashlib,subprocess,time
+          from itertools import zip_longest
+          s=next(x for x in json.load(open('manifest/pilot.json')) if x['gsm']==os.environ['GSM'])
+          target=json.load(open('manifest/target.json'))['plus_orientation_bsj'].encode()
+          rev=lambda x:x.translate(bytes.maketrans(b'ACGT',b'TGCA'))[::-1]
+          kmers={n:(target[35-n:35+n],rev(target[35-n:35+n])) for n in (20,25,30)}
+          totals={n:0 for n in kmers}; pairs=0
+          json.dump(s,open('result/sample.json','w'),indent=2)
+          def records(path):
+              with gzip.open(path,'rb') as f:
+                  while True:
+                      h=f.readline()
+                      if not h:break
+                      seq=f.readline().strip().upper();plus=f.readline();qual=f.readline().strip()
+                      assert h.startswith(b'@') and plus.startswith(b'+') and len(seq)==len(qual)
+                      yield h.strip(),seq,qual
+          def id_(h):return h.split()[0].removesuffix(b'/1').removesuffix(b'/2')
+          def match(seq,qual,k):
+              for motif in k:
+                  i=seq.find(motif)
+                  if i>=0 and min(qual[i:i+len(motif)])>=53:return True
+              return False
+          with open('result/hit_fragments.tsv','w') as hits:
+              hits.write('run\tread_id\tmate1\tmate2\tanchor20\tanchor25\tanchor30\n')
+              for r in s['runs']:
+                  paths=[]
+                  for j,(url,md5) in enumerate(zip(r['fastq_ftp'].split(';'),r['fastq_md5'].split(';')),1):
+                      fn=r['run_accession']+'_'+str(j)+'.fq.gz'
+                      for attempt in range(8):
+                          rc=subprocess.run(['curl','-fL','--connect-timeout','30','--speed-limit','1024','--speed-time','120','-C','-','https://'+url,'-o',fn]).returncode
+                          if os.path.exists(fn):
+                              with open(fn,'rb') as f:digest=hashlib.file_digest(f,'md5').hexdigest()
+                              if digest==md5:break
+                              if rc in (0,33):os.unlink(fn)
+                          time.sleep(10)
+                      else:raise RuntimeError('Download/MD5 failed: '+fn)
+                      paths.append(fn)
+                  nrun=0
+                  for a,b in zip_longest(records(paths[0]),records(paths[1])):
+                      assert a and b and id_(a[0])==id_(b[0]),'mate mismatch'
+                      nrun+=1
+                      flags={n:match(a[1],a[2],k) or match(b[1],b[2],k) for n,k in kmers.items()}
+                      for n,v in flags.items():totals[n]+=int(v)
+                      if flags[20]:
+                          hits.write('\t'.join([r['run_accession'],id_(a[0]).decode(),a[1].decode(),b[1].decode()]+[str(int(flags[n])) for n in (20,25,30)])+'\n')
+                  pairs+=nrun
+                  print(r['run_accession'],nrun,totals,flush=True)
+                  for p in paths:os.unlink(p)
+          assert pairs>0
+          with open('result/counts.tsv','w') as f:
+              w=csv.writer(f,delimiter='\t');w.writerow(['dataset','gsm','donor','group','read_pairs','exact_anchor20_fragments','exact_anchor25_fragments','exact_anchor30_fragments','anchor20_RPM'])
+              w.writerow([s['dataset'],s['gsm'],s['donor'],s['group'],pairs,totals[20],totals[25],totals[30],totals[20]*1e6/pairs])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sample-${{ matrix.gsm }}
+          path: result
+  aggregate:
+    needs: [manifest,scan]
+    if: always() && needs.manifest.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sample-*
+          path: samples
+      - run: |
+          python - <<'PY'
+          import glob,csv
+          files=glob.glob('samples/*/counts.tsv')
+          assert files,'No completed samples'
+          rows=[r for p in files for r in csv.DictReader(open(p),delimiter='\t')]
+          with open('pilot_counts.tsv','w') as f:
+              w=csv.DictWriter(f,fieldnames=list(rows[0]),delimiter='\t');w.writeheader();w.writerows(rows)
+          print('Completed:',len(rows),'of 10 expected')
+          print(open('pilot_counts.tsv').read())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: znf626-pilot-counts
+          path: pilot_counts.tsv
