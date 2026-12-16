@@ -1,0 +1,240 @@
+name: GSE274560 circRNA discovery stage 1
+on:
+  push:
+    branches: [analysis/gse274560-circrna-20261216]
+    paths: ['.github/workflows/gse274560-circrna.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.manifest.outputs.matrix }}
+    steps:
+      - id: manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir manifest
+          curl -fL --retry 5 'https://ftp.ncbi.nlm.nih.gov/geo/series/GSE274nnn/GSE274560/soft/GSE274560_family.soft.gz' -o manifest/geo.soft.gz
+          curl -fL --retry 5 'https://www.ebi.ac.uk/ena/portal/api/filereport?accession=PRJNA1147211&result=read_run&fields=run_accession,experiment_accession,fastq_ftp,fastq_md5,read_count,base_count,library_layout&format=tsv' -o manifest/ena.tsv
+          python - <<'PY'
+          import csv,gzip,re,json,os
+          from collections import defaultdict
+          geo={}
+          gsm=None
+          for line in gzip.open('manifest/geo.soft.gz','rt'):
+              if line.startswith('^SAMPLE = '):
+                  gsm=line.split(' = ')[1].strip()
+                  geo[gsm]={}
+              if gsm and line.startswith('!Sample_title = '):
+                  geo[gsm]['title']=line.split(' = ')[1].strip()
+              if gsm and line.startswith('!Sample_relation = ') and 'SRA:' in line:
+                  m=re.search(r'SRX\d+',line)
+                  if m: geo[gsm]['srx']=m.group()
+          assert len(geo)==16 and all('srx' in x and 'title' in x for x in geo.values()),geo
+          ena=defaultdict(list)
+          for r in csv.DictReader(open('manifest/ena.tsv'),delimiter='\t'):
+              assert r['library_layout']=='PAIRED',r
+              assert len(r['fastq_ftp'].split(';'))==2 and len(r['fastq_md5'].split(';'))==2,r
+              ena[r['experiment_accession']].append(r)
+          assert set(ena)=={x['srx'] for x in geo.values()}
+          samples=[]
+          for gsm,x in sorted(geo.items()):
+              group=x['title'].split(',')[0].strip().lower()
+              assert group in ('healthy','psoriasis')
+              samples.append(dict(gsm=gsm,group=group,srx=x['srx'],runs=ena[x['srx']]))
+          assert sum(x['group']=='healthy' for x in samples)==8
+          json.dump(samples,open('manifest/samples.json','w'),indent=2)
+          print([(x['gsm'],x['group'],[r['run_accession'] for r in x['runs']]) for x in samples])
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('matrix='+json.dumps({'include':[{'gsm':s['gsm'],'group':s['group']} for s in samples]},separators=(',',':'))+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manifest
+          path: manifest
+  detect:
+    needs: metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.metadata.outputs.matrix) }}
+    env:
+      GSM: ${{ matrix.gsm }}
+      GROUP: ${{ matrix.group }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: manifest
+          path: manifest
+      - name: Install and prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h .
+          free -h
+          sudo apt-get update -qq
+          sudo apt-get install -y bwa fastp samtools libparallel-forkmanager-perl
+          mkdir result
+          curl -fL --retry 5 'https://raw.githubusercontent.com/bioinfo-biols/CIRI-full/master/bin/CIRI_v2.0.6/CIRI2.pl' -o CIRI2.pl
+          sha256sum CIRI2.pl > result/software.sha256
+          bwa 2>&1 | head -5 || true
+          fastp --version
+          curl -fL --retry 5 'https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_44/GRCh38.primary_assembly.genome.fa.gz' -o genome.fa.gz
+          curl -fL --retry 5 'https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_44/gencode.v44.primary_assembly.annotation.gtf.gz' -o genes.gtf.gz
+          sha256sum genome.fa.gz genes.gtf.gz >> result/software.sha256
+          gunzip genome.fa.gz genes.gtf.gz
+          bwa index genome.fa > result/bwa_index.log 2>&1
+      - name: Download all technical runs and check MD5
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,os,subprocess
+          s=next(x for x in json.load(open('manifest/samples.json')) if x['gsm']==os.environ['GSM'])
+          json.dump(s,open('result/sample.json','w'),indent=2)
+          for r in s['runs']:
+              for i,(url,md5) in enumerate(zip(r['fastq_ftp'].split(';'),r['fastq_md5'].split(';')),1):
+                  path=r['run_accession']+'_'+str(i)+'.fq.gz'
+                  subprocess.run(['curl','-fL','--retry','5','https://'+url,'-o',path],check=True)
+                  subprocess.run(['md5sum','-c','-'],input=md5+'  '+path+'\n',text=True,check=True)
+                  with open('raw'+str(i)+'.fq.gz','ab') as out,open(path,'rb') as inp:
+                      import shutil
+                      shutil.copyfileobj(inp,out)
+                  os.unlink(path)
+          PY
+      - name: Paired QC, align and detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          fastp -i raw1.fq.gz -I raw2.fq.gz -o clean1.fq.gz -O clean2.fq.gz --detect_adapter_for_pe --length_required 35 --thread 4 --json result/fastp.json --html result/fastp.html
+          rm raw1.fq.gz raw2.fq.gz
+          # CIRI2 authors recommend -k 15 -T 15 for reads shorter than 60 bp.
+          bwa mem -t 4 -k 15 -T 15 genome.fa clean1.fq.gz clean2.fq.gz > aligned.sam 2> result/bwa.log
+          rm clean1.fq.gz clean2.fq.gz
+          samtools flagstat aligned.sam > result/flagstat.txt
+          # Retain single-read calls for exploratory cross-sample count matrix, filter across donors later.
+          perl CIRI2.pl -I aligned.sam -O result/calls.tsv -F genome.fa -A genes.gtf -T 1 -0 > result/ciri.stdout.log 2>&1
+          test -s result/calls.tsv
+          head -3 result/calls.tsv
+          rm aligned.sam
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sample-${{ matrix.gsm }}
+          path: result/
+          if-no-files-found: warn
+  differential:
+    needs: [metadata,detect]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: data
+      - name: Merge and annotate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir final
+          curl -fL --retry 5 'https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_44/gencode.v44.primary_assembly.annotation.gtf.gz' -o genes.gtf.gz
+          python - <<'PY'
+          import csv,json,gzip,re,os
+          from collections import defaultdict
+          ss=json.load(open('data/manifest/samples.json'))
+          assert len(ss)==16
+          ids=[s['gsm'] for s in ss]
+          count=defaultdict(dict); anno={}; qc=[]
+          symbols={}
+          for line in gzip.open('genes.gtf.gz','rt'):
+              if line.startswith('#'):continue
+              a=line.split('\t')
+              if a[2]!='gene':continue
+              g=re.search(r'gene_id "([^"]+)"',a[8]); n=re.search(r'gene_name "([^"]+)"',a[8])
+              if g and n:symbols[g.group(1).split('.')[0]]=n.group(1)
+          for s in ss:
+              gsm=s['gsm']; p='data/sample-'+gsm+'/'
+              stats=json.load(open(p+'fastp.json'))['summary']
+              total=stats['after_filtering']['total_reads']/2
+              assert total>0
+              calls=list(csv.DictReader(open(p+'calls.tsv'),delimiter='\t'))
+              for r in calls:
+                  key=r['circRNA_ID']+':'+r['strand']
+                  v=int(r['#junction_reads'])
+                  assert key not in count or gsm not in count[key],(gsm,key)
+                  count[key][gsm]=v
+                  genes=r['gene_id']
+                  anno[key]=[r['chr'],r['circRNA_start'],r['circRNA_end'],r['strand'],r['circRNA_type'],genes,','.join(symbols.get(g.split('.')[0],g) for g in genes.split(',') if g)]
+              qc.append([gsm,s['group'],s['srx'],len(s['runs']),stats['before_filtering']['total_reads']/2,total,stats['after_filtering']['q30_rate'],len(calls),sum(int(r['#junction_reads']) for r in calls)])
+          with open('final/counts.tsv','w') as f:
+              w=csv.writer(f,delimiter='\t');w.writerow(['id']+ids)
+              for k in sorted(count):w.writerow([k]+[count[k].get(g,0) for g in ids])
+          with open('final/annotation.tsv','w') as f:
+              w=csv.writer(f,delimiter='\t');w.writerow(['id','chr','start_1based','end_1based','strand','type','host_gene_id','host_gene'])
+              for k in sorted(count):w.writerow([k]+anno[k])
+          with open('final/qc.tsv','w') as f:
+              w=csv.writer(f,delimiter='\t');w.writerow(['gsm','group','srx','runs','raw_pairs','clean_pairs','q30','called_circs','sum_BSJ']);w.writerows(qc)
+          PY
+          cp data/manifest/samples.json final/
+          sudo apt-get update -qq
+          sudo apt-get install -y r-bioc-edger
+          cat > differential.R <<'RS'
+          library(edgeR)
+          cts <- read.delim("final/counts.tsv", row.names=1, check.names=FALSE)
+          qc <- read.delim("final/qc.tsv")
+          ann <- read.delim("final/annotation.tsv")
+          stopifnot(identical(colnames(cts),qc$gsm))
+          group <- factor(qc$group,levels=c("healthy","psoriasis"))
+          h <- group=="healthy"; p <- group=="psoriasis"
+          keep <- rowSums(cts[,h]>=3)>=3 | rowSums(cts[,p]>=3)>=3
+          stopifnot(sum(keep)>1)
+          x <- as.matrix(cts[keep,])
+          design <- model.matrix(~group)
+          fit_test <- function(y) {
+            y <- estimateDisp(y,design,robust=TRUE)
+            fit <- glmQLFit(y,design,robust=TRUE)
+            topTags(glmQLFTest(fit,coef=2),n=Inf,sort.by="none")$table
+          }
+          # Per sequenced fragment offset retains global relative abundance changes.
+          a <- fit_test(DGEList(x,group=group,lib.size=qc$clean_pairs))
+          # Secondary analysis: circRNA composition, TMMwsp adjusts sparse circRNA library sizes.
+          b <- fit_test(calcNormFactors(DGEList(x,group=group),method="TMMwsp"))
+          rpm <- sweep(x,2,qc$clean_pairs/1e6,"/")
+          # Leave-one-donor-out effect direction, descriptive rather than a second significance test.
+          loo <- sapply(seq_len(ncol(x)),function(i) {
+            use <- seq_len(ncol(x))!=i
+            log2((rowMeans(rpm[,p&use,drop=FALSE])+0.01)/(rowMeans(rpm[,h&use,drop=FALSE])+0.01))
+          })
+          out <- data.frame(id=rownames(x),a,logFC_TMM=b[rownames(x),"logFC"],FDR_TMM=b[rownames(x),"FDR"],
+             healthy_mean_BSJ=rowMeans(x[,h]),psoriasis_mean_BSJ=rowMeans(x[,p]),
+             healthy_n_ge3=rowSums(x[,h]>=3),psoriasis_n_ge3=rowSums(x[,p]>=3),
+             healthy_mean_RPM=rowMeans(rpm[,h]),psoriasis_mean_RPM=rowMeans(rpm[,p]),
+             LOO_same_direction=rowSums(sign(loo)==sign(a$logFC)))
+          out <- merge(out,ann,by="id",sort=FALSE)
+          out <- out[order(out$FDR,-abs(out$logFC)),]
+          write.table(out,"final/differential_all.tsv",sep="\t",row.names=FALSE,quote=FALSE)
+          sig <- subset(out,FDR<0.05 & abs(logFC)>=1)
+          write.table(subset(sig,logFC>0),"final/upregulated.tsv",sep="\t",row.names=FALSE,quote=FALSE)
+          write.table(subset(sig,logFC<0),"final/downregulated.tsv",sep="\t",row.names=FALSE,quote=FALSE)
+          write.table(subset(out,FDR<0.1 & abs(logFC)>=1),"final/exploratory_FDR10.tsv",sep="\t",row.names=FALSE,quote=FALSE)
+          png("final/volcano.png",width=1400,height=1000,res=150)
+          plot(out$logFC,-log10(pmax(out$FDR,1e-300)),pch=16,col=ifelse(out$FDR<.05 & abs(out$logFC)>=1,"steelblue","grey65"),xlab="log2FC (psoriasis / healthy)",ylab="-log10 FDR")
+          abline(v=c(-1,1),h=-log10(.05),lty=2)
+          dev.off()
+          png("final/global_BSJ_RPM.png",width=1000,height=900,res=150)
+          boxplot(qc$sum_BSJ/(qc$clean_pairs/1e6)~group,ylab="Called BSJ reads per million clean pairs")
+          stripchart(qc$sum_BSJ/(qc$clean_pairs/1e6)~group,vertical=TRUE,method="jitter",add=TRUE,pch=19)
+          dev.off()
+          capture.output(sessionInfo(),file="final/R_session.txt")
+          cat("Detected union:",nrow(cts),"tested:",nrow(x),"up:",sum(sig$logFC>0),"down:",sum(sig$logFC<0),"\n",file="final/summary.txt")
+          RS
+          Rscript differential.R
+          cat final/summary.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gse274560-circrna-stage1
+          path: final
