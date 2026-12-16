@@ -1,0 +1,146 @@
+name: Understudied innate psoriasis discovery
+on:
+  push:
+    branches: [analysis/understudied-innate-psoriasis-20261216]
+    paths: ['.github/workflows/understudied-innate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cohort:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        gse: [GSE121212, GSE154200, GSE20264, GSE274560]
+    env:
+      GSE: ${{ matrix.gse }}
+    steps:
+      - name: Install R analysis packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y r-base r-bioc-edger r-bioc-limma r-bioc-geoquery
+      - name: Analyze processed data
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir out
+          curl -fL --retry 5 --retry-all-errors 'https://opendata.ncats.nih.gov/public/pharos/pharos400_tdls_canonicals.csv' -o pharos.csv
+          curl -fL --retry 5 --retry-all-errors 'https://ftp.ncbi.nlm.nih.gov/gene/DATA/GENE_INFO/Mammalia/Homo_sapiens.gene_info.gz' -o gene_info.gz
+          if [[ "$GSE" != GSE20264 ]]; then
+            curl -fL --retry 5 --retry-all-errors "https://www.ncbi.nlm.nih.gov/geo/download/?type=rnaseq_counts&acc=$GSE&format=file&file=${GSE}_raw_counts_GRCh38.p13_NCBI.tsv.gz" -o counts.tsv.gz
+            gzip -t counts.tsv.gz
+          fi
+          cat > analyze.R <<'RS'
+          library(GEOquery)
+          library(limma)
+          library(edgeR)
+          gse <- Sys.getenv("GSE")
+          obj <- getGEO(gse,GSEMatrix=TRUE,getGPL=FALSE)[[1]]
+          pd <- pData(obj)
+          write.csv(pd,"out/metadata.csv")
+          ph <- read.csv("pharos.csv",check.names=FALSE)
+          stopifnot(all(c("symbol","tdl","tdl_pm_score","tdl_generif_count") %in% names(ph)))
+          ph <- ph[!is.na(ph$symbol)&nzchar(ph$symbol),]
+          # Multiple records per symbol remain visible in a separate annotation table.
+          write.csv(ph[,intersect(c("symbol","uniprot_id","tdl","tdl_pm_score","tdl_generif_count","uniprot_function"),names(ph))],"out/pharos.csv",row.names=FALSE)
+          gi <- read.delim("gene_info.gz",check.names=FALSE,quote="",comment.char="")
+          stopifnot(all(c("GeneID","Symbol","type_of_gene") %in% names(gi)))
+          gi <- gi[gi$type_of_gene=="protein-coding",]
+          tdl <- function(sym) {
+            v <- unique(ph$tdl[ph$symbol==sym]);v<-v[!is.na(v)]
+            if(length(v)==1) v else if(length(v)>1) paste(sort(v),collapse=";") else NA_character_
+          }}
+          saveout <- function(tab,nm) {
+            tab$tdl<-vapply(tab$symbol,tdl,character(1))
+            write.csv(tab,paste0("out/",nm,".csv"),row.names=FALSE)
+            hit<-tab[!is.na(tab$tdl)&tab$tdl=="Tdark",,drop=FALSE]
+            hit<-hit[order(hit$FDR,-abs(hit$logFC)),,drop=FALSE]
+            write.csv(hit,paste0("out/",nm,"_Tdark.csv"),row.names=FALSE)
+            print(head(hit,25))
+          }}
+          title <- as.character(pd$title)
+          group <- donor <- rep(NA_character_,nrow(pd))
+          if(gse=="GSE20264"){
+            group<-ifelse(grepl("BDCA-",title,fixed=TRUE),"inflammatory",ifelse(grepl("BDCA+",title,fixed=TRUE),"resident",NA))
+            donor<-sub(".* (P[0-9]+)$","\\1",title)
+            keep<-!is.na(group)&donor %in% intersect(donor[group=="resident"],donor[group=="inflammatory"])
+            stopifnot(sum(keep)>=6)
+            mat<-exprs(obj)[,keep,drop=FALSE]
+            if(quantile(mat,.99,na.rm=TRUE)>100) mat<-log2(pmax(mat,1))
+            d<-model.matrix(~factor(donor[keep])+factor(group[keep],levels=c("resident","inflammatory")))
+            fit<-eBayes(lmFit(mat,d),trend=TRUE,robust=TRUE)
+            tt<-topTable(fit,coef=ncol(d),number=Inf,sort.by="none")
+            gpl<-Table(getGEO("GPL571"))
+            write.csv(head(gpl,5),"out/platform_header.csv",row.names=FALSE)
+            symbolcol<-grep("^Gene Symbol$|^Gene.symbol$|^GENE_SYMBOL$",names(gpl),ignore.case=TRUE,value=TRUE)
+            stopifnot(length(symbolcol)==1)
+            sym<-as.character(gpl[[symbolcol]][match(rownames(tt),gpl$ID)])
+            tab<-data.frame(probe=rownames(tt),symbol=sym,logFC=tt$logFC,PValue=tt$P.Value,FDR=tt$adj.P.Val,mean_log_expression=tt$AveExpr,n_pairs=length(unique(donor[keep])))
+            tab<-tab[tab$symbol %in% gi$Symbol,]
+            saveout(tab,"DC_inflammatory_vs_resident")
+          }} else {
+            x<-read.delim("counts.tsv.gz",check.names=FALSE)
+            stopifnot(!anyDuplicated(x[[1]]))
+            sym<-gi$Symbol[match(as.character(x[[1]]),as.character(gi$GeneID))]
+            ok<-!is.na(sym)
+            mat<-as.matrix(x[ok,-1]);storage.mode(mat)<-"numeric"
+            rownames(mat)<-as.character(x[[1]][ok])
+            stopifnot(all(is.finite(mat)),all(mat>=0),all(mat==round(mat)))
+            stopifnot(all(colnames(mat) %in% rownames(pd)))
+            pd<-pd[colnames(mat),,drop=FALSE];title<-as.character(pd$title)
+            group<-donor<-rep(NA_character_,nrow(pd))
+            if(gse=="GSE121212"){
+              donor<-sub("^(CTRL|PSO|AD)_([0-9]+)_.*","\\1_\\2",title)
+              group[grepl("^CTRL_[0-9]+_healthy$",title)]<-"H"
+              group[grepl("^PSO_[0-9]+_lesional$",title)]<-"PP"
+              group[grepl("^PSO_[0-9]+_non-lesional$",title)]<-"PN"
+              group[grepl("^AD_[0-9]+_(lesional|chronic_lesion)$",title)]<-"ADL"
+              group[grepl("^AD_[0-9]+_non-lesional$",title)]<-"ADN"
+            }} else if(gse=="GSE154200"){
+              stopifnot(all(c("diagnosis:ch1","patient id:ch1","source_name_ch1") %in% names(pd)))
+              donor<-as.character(pd[["patient id:ch1"]])
+              dx<-tolower(pd[["diagnosis:ch1"]]);src<-tolower(pd[["source_name_ch1"]])
+              group[dx=="psoriasis"&src=="lesional skin"]<-"PP"
+              group[dx=="psoriasis"&src=="non-lesional skin"]<-"PN"
+            }} else {
+              group[grepl("^Healthy",title,ignore.case=TRUE)]<-"GEO_H"
+              group[grepl("^Psoriasis",title,ignore.case=TRUE)]<-"GEO_PP"
+              donor<-title
+            }}
+            write.csv(data.frame(gsm=colnames(mat),title,donor,group),"out/group_manifest.csv",row.names=FALSE)
+            print(table(group,useNA="always"))
+            test<-function(a,b,paired=FALSE){
+              keep<-!is.na(group)&group %in% c(a,b)
+              if(paired){
+                z<-table(donor[keep],group[keep])
+                dd<-rownames(z)[apply(z,1,function(v)all(v==1))]
+                keep<-keep&donor %in% dd
+              }}
+              stopifnot(sum(keep&group==a,na.rm=TRUE)>=3,sum(keep&group==b,na.rm=TRUE)>=3)
+              f<-factor(group[keep],levels=c(b,a))
+              d<-if(paired) model.matrix(~factor(donor[keep])+f) else model.matrix(~f)
+              y<-DGEList(mat[,keep,drop=FALSE],group=f)
+              pass<-filterByExpr(y,design=d)
+              y<-calcNormFactors(y[pass,,keep.lib.sizes=FALSE])
+              fit<-glmQLFit(estimateDisp(y,d,robust=TRUE),d,robust=TRUE)
+              tt<-topTags(glmQLFTest(fit,coef=ncol(d)),n=Inf,sort.by="none")$table
+              cp<-cpm(y)
+              tab<-data.frame(gene_id=rownames(tt),symbol=gi$Symbol[match(rownames(tt),gi$GeneID)],tt,
+                 mean_CPM_A=rowMeans(cp[,f==a,drop=FALSE]),mean_CPM_B=rowMeans(cp[,f==b,drop=FALSE]),
+                 detection_A=rowMeans(y$counts[,f==a,drop=FALSE]>0),detection_B=rowMeans(y$counts[,f==b,drop=FALSE]>0),n_A=sum(f==a),n_B=sum(f==b))
+              saveout(tab,paste0(a,"_vs_",b))
+            }}
+            if(gse=="GSE121212"){test("PP","H");test("PP","PN",TRUE);test("ADL","H");test("PP","ADL")}
+            if(gse=="GSE154200")test("PP","PN",TRUE)
+            if(gse=="GSE274560")test("GEO_PP","GEO_H")
+          }}
+          capture.output(sessionInfo(),file="out/session.txt")
+          RS
+          Rscript analyze.R | tee out/log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: discovery-${{ matrix.gse }}
+          path: out/
